@@ -1,0 +1,2529 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Presensi Subulussalam - Fast Scan</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.25/jspdf.plugin.autotable.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://unpkg.com/docx@7.1.0/build/index.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;900&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
+        .tab-active { border-bottom: 3px solid #059669; color: #059669; }
+        #reader video { border-radius: 1.5rem; object-fit: cover; }
+        .scanner-overlay {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 220px; height: 220px; border: 2px solid rgba(255,255,255,0.3);
+            border-radius: 24px; box-shadow: 0 0 0 4000px rgba(0,0,0,0.6);
+            z-index: 10; pointer-events: none;
+        }
+        .scanner-line {
+            position: absolute; top: 0; left: 0; width: 100%; height: 3px;
+            background: #10b981; box-shadow: 0 0 15px #10b981;
+            animation: scan 2.5s infinite ease-in-out;
+        }
+        @keyframes scan { 0%, 100% { top: 0%; } 50% { top: 100%; } }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .animate-fade-in { animation: fadeIn 0.3s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen">
+
+    <header class="bg-emerald-800 text-white p-6 shadow-xl sticky top-0 z-50">
+        <div class="container mx-auto text-center">
+            <h1 class="text-xl font-black tracking-tighter uppercase">Presensi Subulussalam</h1>
+            <p class="text-[10px] opacity-90 font-bold tracking-[0.1em] mt-1">Created by: Bayu Sasmita Aji, S.Pd., M.Pd</p>
+        </div>
+    </header>
+
+    <nav class="bg-white shadow-md mb-6 sticky top-[88px] z-40 overflow-x-auto no-scrollbar">
+        <div class="container mx-auto flex min-w-max md:min-w-0">
+            <button onclick="switchTab('scan')" id="tab-scan" class="flex-1 px-6 py-4 font-bold tab-active">
+                <i class="fas fa-qrcode mr-2"></i>SCAN
+            </button>
+            <button onclick="switchTab('data')" id="tab-data" class="flex-1 px-6 py-4 font-bold text-gray-400">
+                <i class="fas fa-address-card mr-2"></i>KARTU
+            </button>
+            <button onclick="switchTab('report')" id="tab-report" class="flex-1 px-6 py-4 font-bold text-gray-400">
+                <i class="fas fa-file-alt mr-2"></i>REKAP
+            </button>
+            <button onclick="switchTab('scan-dhuha')" id="tab-scan-dhuha" class="flex-1 px-6 py-4 font-bold text-gray-400">
+                <i class="fas fa-pray mr-2"></i>SCAN DHUHA
+            </button>
+            <button onclick="switchTab('report-dhuha')" id="tab-report-dhuha" class="flex-1 px-6 py-4 font-bold text-gray-400">
+                <i class="fas fa-file-signature mr-2"></i>REKAP DHUHA
+            </button>
+            <button onclick="switchTab('monthly')" id="tab-monthly" class="flex-1 px-6 py-4 font-bold text-gray-400">
+                <i class="fas fa-calendar-check mr-2"></i>BULANAN
+            </button>
+            <button onclick="switchTab('jadwal')" id="tab-jadwal" class="flex-1 px-6 py-4 font-bold text-gray-400">
+                <i class="fas fa-calendar-alt mr-2"></i>JADWAL GURU
+            </button>
+            <button onclick="switchTab('efektif')" id="tab-efektif" class="flex-1 px-6 py-4 font-bold text-gray-400">
+                <i class="fas fa-calculator mr-2"></i>HARI EFEKTIF
+            </button>
+            <!-- Menu Bendahara (Hidden Default) -->
+            <button onclick="switchTab('bendahara')" id="tab-bendahara" class="flex-1 px-6 py-4 font-bold text-gray-400 hidden">
+                <i class="fas fa-wallet mr-2"></i>BENDAHARA
+            </button>
+        </div>
+    </nav>
+
+    <main class="container mx-auto px-4 pb-24">
+
+        <!-- TAB SCANNER -->
+        <section id="section-scan" class="space-y-6">
+            <div class="bg-white p-8 rounded-[2.5rem] shadow-2xl text-center relative overflow-hidden border border-slate-100">
+                <div class="mb-6">
+                    <h2 class="text-xl font-black text-slate-800">Scan QR Code</h2>
+                    <p class="text-sm text-slate-400">Arahkan kartu ke kamera</p>
+                </div>
+                <div class="relative inline-block w-full max-w-sm rounded-3xl overflow-hidden shadow-2xl bg-black aspect-square">
+                    <div id="reader" class="w-full h-full"></div>
+                    <div class="scanner-overlay"><div class="scanner-line"></div></div>
+                </div>
+                <div id="scan-feedback" class="mt-6 p-4 rounded-2xl bg-slate-50 min-h-[60px] flex items-center justify-center">
+                    <p id="scan-message" class="text-sm font-bold text-slate-400 italic">Siap memindai...</p>
+                </div>
+            </div>
+            <div class="bg-white p-6 rounded-[2rem] shadow-lg">
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="font-black text-slate-700 uppercase tracking-widest text-sm">Log Hari Ini</h3>
+                    <span id="log-count" class="bg-emerald-100 text-emerald-700 text-[10px] px-3 py-1 rounded-full font-black">0 TOTAL</span>
+                </div>
+                <div id="recent-logs" class="space-y-3">
+                    <div class="py-10 text-center">
+                        <i class="fas fa-history text-slate-200 text-4xl mb-3"></i>
+                        <p class="text-slate-400 text-sm italic">Belum ada aktivitas</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB SCANNER DHUHA -->
+        <section id="section-scan-dhuha" class="hidden space-y-6">
+            <div class="bg-white p-8 rounded-[2.5rem] shadow-2xl text-center relative overflow-hidden border border-slate-100">
+                <div class="mb-6">
+                    <h2 class="text-xl font-black text-cyan-800">Scan Sholat Dhuha</h2>
+                    <p class="text-sm text-slate-400">Khusus Siswa - Arahkan kartu ke kamera</p>
+                </div>
+                <div class="relative inline-block w-full max-w-sm rounded-3xl overflow-hidden shadow-2xl bg-black aspect-square">
+                    <div id="reader-dhuha" class="w-full h-full"></div>
+                    <div class="scanner-overlay"><div class="scanner-line" style="background: #06b6d4; box-shadow: 0 0 15px #06b6d4;"></div></div>
+                </div>
+                <div id="scan-feedback-dhuha" class="mt-6 p-4 rounded-2xl bg-slate-50 min-h-[60px] flex items-center justify-center">
+                    <p id="scan-message-dhuha" class="text-sm font-bold text-slate-400 italic">Siap memindai Dhuha...</p>
+                </div>
+            </div>
+            <div class="bg-white p-6 rounded-[2rem] shadow-lg">
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="font-black text-cyan-700 uppercase tracking-widest text-sm">Log Dhuha Hari Ini</h3>
+                    <span id="log-count-dhuha" class="bg-cyan-100 text-cyan-700 text-[10px] px-3 py-1 rounded-full font-black">0 TOTAL</span>
+                </div>
+                <div id="recent-logs-dhuha" class="space-y-3">
+                    <div class="py-10 text-center">
+                        <i class="fas fa-history text-slate-200 text-4xl mb-3"></i>
+                        <p class="text-slate-400 text-sm italic">Belum ada aktivitas</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB ID CARD -->
+        <section id="section-data" class="hidden space-y-6">
+            <div class="bg-white p-6 rounded-[2rem] shadow-sm space-y-4">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-lg font-black text-slate-800">Manajemen Kartu</h2>
+                    <button onclick="downloadAllCards()" class="bg-emerald-600 text-white text-xs font-black px-4 py-2 rounded-xl shadow-lg shadow-emerald-200">
+                        <i class="fas fa-file-download mr-2"></i>UNDUH SEMUA
+                    </button>
+                </div>
+                <div class="flex gap-2 overflow-x-auto pb-2 no-scrollbar">
+                    <button onclick="filterClass('all')" class="class-btn px-6 py-2.5 bg-emerald-600 text-white rounded-2xl whitespace-nowrap font-bold text-sm">Semua</button>
+                    <button onclick="filterClass('GURU')" class="class-btn px-6 py-2.5 bg-slate-100 text-slate-500 rounded-2xl whitespace-nowrap font-bold text-sm">GURU</button>
+                    <button onclick="filterClass('SMP 7')" class="class-btn px-6 py-2.5 bg-slate-100 text-slate-500 rounded-2xl whitespace-nowrap font-bold text-sm">SMP 7</button>
+                    <button onclick="filterClass('SMP 8')" class="class-btn px-6 py-2.5 bg-slate-100 text-slate-500 rounded-2xl whitespace-nowrap font-bold text-sm">SMP 8</button>
+                    <button onclick="filterClass('SMP 9')" class="class-btn px-6 py-2.5 bg-slate-100 text-slate-500 rounded-2xl whitespace-nowrap font-bold text-sm">SMP 9</button>
+                    <button onclick="filterClass('MA 10')" class="class-btn px-6 py-2.5 bg-slate-100 text-slate-500 rounded-2xl whitespace-nowrap font-bold text-sm">MA 10</button>
+                    <button onclick="filterClass('MA 11')" class="class-btn px-6 py-2.5 bg-slate-100 text-slate-500 rounded-2xl whitespace-nowrap font-bold text-sm">MA 11</button>
+                    <button onclick="filterClass('MA 12')" class="class-btn px-6 py-2.5 bg-slate-100 text-slate-500 rounded-2xl whitespace-nowrap font-bold text-sm">MA 12</button>
+                </div>
+                <div class="relative">
+                    <input type="text" id="search-siswa" onkeyup="searchStudent()" placeholder="Cari nama..." class="w-full p-4 pl-12 bg-slate-50 border-none rounded-2xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm font-medium">
+                    <i class="fas fa-search absolute left-4 top-4 text-slate-300"></i>
+                </div>
+            </div>
+            <div id="student-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </section>
+
+        <!-- TAB LAPORAN HARIAN -->
+        <section id="section-report" class="hidden space-y-6">
+            <div class="bg-white p-8 rounded-[2.5rem] shadow-md">
+                <div class="flex flex-wrap justify-between items-start mb-6 gap-4">
+                    <div>
+                        <h2 class="text-xl font-black">Rekap Harian</h2>
+                        <p id="admin-status" class="text-[10px] font-black text-emerald-600 uppercase mt-1 hidden"><i class="fas fa-user-shield mr-1"></i> Mode Admin Aktif</p>
+                    </div>
+                    <div id="login-container">
+                        <button id="btn-login-modal" onclick="openLoginModal()" class="bg-slate-100 text-slate-500 px-4 py-2 rounded-xl text-[10px] font-black uppercase">
+                            <i class="fas fa-lock mr-2"></i>Login Admin
+                        </button>
+                        <button id="btn-logout" onclick="handleLogout()" class="bg-rose-100 text-rose-600 px-4 py-2 rounded-xl text-[10px] font-black uppercase hidden">
+                            <i class="fas fa-sign-out-alt mr-2"></i>Logout
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="md:col-span-2">
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Pilih Kelas</label>
+                        <select id="export-class" class="w-full p-4 mt-1 bg-slate-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold">
+                            <option value="GURU">DEWAN GURU</option>
+                            <option value="SMP 7">SMP Kelas 7</option>
+                            <option value="SMP 8">SMP Kelas 8</option>
+                            <option value="SMP 9">SMP Kelas 9</option>
+                            <option value="MA 10">MA Kelas 10</option>
+                            <option value="MA 11">MA Kelas 11</option>
+                            <option value="MA 12">MA Kelas 12</option>
+                        </select>
+                    </div>
+                    <button onclick="generatePreview()" class="w-full bg-emerald-600 text-white font-black py-4 rounded-2xl mt-5 shadow-xl">
+                        TAMPILKAN
+                    </button>
+                </div>
+
+                <div class="mt-8 border-t pt-6">
+                    <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Unduh Rekap Hari Ini</h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <button onclick="downloadFullReportPDF()" class="bg-slate-900 text-white font-black py-3 rounded-xl text-xs flex items-center justify-center gap-2">
+                            <i class="fas fa-file-pdf text-rose-400"></i> PDF MASAL
+                        </button>
+                        <button onclick="downloadFullReportExcel()" class="bg-emerald-700 text-white font-black py-3 rounded-xl text-xs flex items-center justify-center gap-2">
+                            <i class="fas fa-file-excel"></i> EXCEL (xlsx)
+                        </button>
+                        <button onclick="downloadFullReportWord()" class="bg-blue-800 text-white font-black py-3 rounded-xl text-xs flex items-center justify-center gap-2">
+                            <i class="fas fa-file-word"></i> WORD (docx)
+                        </button>
+                        <button id="btn-sync" onclick="syncAllToSheet()" class="bg-blue-600 text-white font-black py-3 rounded-xl text-xs flex items-center justify-center gap-2 sm:col-span-3">
+                            <i class="fas fa-cloud-upload-alt"></i> SINKRON SEMUA KE GOOGLE SHEETS
+                        </button>
+                        <button id="btn-sync-daily" onclick="fetchDailyFromGoogleSheets()" class="bg-indigo-600 text-white font-black py-3 rounded-xl text-xs flex items-center justify-center gap-2 sm:col-span-3">
+                            <i class="fas fa-cloud-download-alt"></i> TARIK DATA HARI INI DARI GOOGLE SHEETS
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="preview-container" class="hidden space-y-4">
+                <div class="flex justify-end mb-2">
+                    <button onclick="downloadReportJPG()" class="bg-amber-600 hover:bg-amber-700 text-white font-black px-6 py-3 rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-amber-200 transition-all">
+                        <i class="fas fa-file-image"></i> UNDUH GAMBAR (JPG)
+                    </button>
+                </div>
+                <div id="report-printable" class="bg-white p-6 md:p-10 rounded-[2.5rem] shadow-2xl overflow-x-auto border border-slate-50">
+                    <div class="text-center mb-10">
+                        <h2 class="text-3xl font-black text-slate-900 tracking-tighter">DAFTAR HADIR</h2>
+                        <h3 id="report-class-name" class="text-emerald-600 font-black uppercase tracking-[0.3em] text-sm mt-1">KELAS --</h3>
+                        <p id="report-date" class="text-slate-400 text-xs mt-2 font-bold italic">--</p>
+                    </div>
+                    <table class="w-full" id="report-table">
+                        <thead>
+                            <tr class="text-slate-400 text-[10px] uppercase tracking-widest border-b-2 border-slate-50">
+                                <th class="p-4 text-center w-12">No</th>
+                                <th class="p-4 text-left">Nama</th>
+                                <th class="p-4 text-center">Masuk</th>
+                                <th class="p-4 text-center">Pulang</th>
+                                <th class="p-4 text-center">Keterangan</th>
+                                <th id="admin-header" class="p-4 text-center hidden">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="report-body" class="text-sm"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB REKAP DHUHA -->
+        <section id="section-report-dhuha" class="hidden space-y-6">
+            <div class="bg-white p-8 rounded-[2.5rem] shadow-md">
+                <div class="mb-6">
+                    <h2 class="text-xl font-black text-cyan-800">Rekap Sholat Dhuha</h2>
+                    <p class="text-[10px] font-black text-slate-400 uppercase mt-1">Pemantauan Khusus Siswa Terintegrasi Cloud</p>
+                </div>
+                
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <div class="md:col-span-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Pilih Kelas</label>
+                        <select id="export-class-dhuha" class="w-full p-4 mt-1 bg-slate-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-cyan-500 font-bold text-sm">
+                            <option value="SMP 7">SMP Kelas 7</option>
+                            <option value="SMP 8">SMP Kelas 8</option>
+                            <option value="SMP 9">SMP Kelas 9</option>
+                            <option value="MA 10">MA Kelas 10</option>
+                            <option value="MA 11">MA Kelas 11</option>
+                            <option value="MA 12">MA Kelas 12</option>
+                        </select>
+                    </div>
+                    <div class="md:col-span-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Periode Rekap</label>
+                        <select id="dhuha-periode" onchange="toggleDhuhaInputs()" class="w-full p-4 mt-1 bg-slate-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-cyan-500 font-bold text-sm">
+                            <option value="lokal">Log Hari Ini (Lokal)</option>
+                            <option value="harian">Harian (Dari Cloud)</option>
+                            <option value="mingguan">Mingguan (Dari Cloud)</option>
+                            <option value="bulanan">Bulanan (Dari Cloud)</option>
+                        </select>
+                    </div>
+                    
+                    <!-- Dynamic Inputs -->
+                    <div id="dhuha-input-harian" class="hidden md:col-span-2">
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Pilih Tanggal</label>
+                        <input type="date" id="dhuha-date-harian" class="w-full p-4 mt-1 bg-slate-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-cyan-500 font-bold text-sm">
+                    </div>
+                    
+                    <div id="dhuha-input-mingguan" class="hidden md:col-span-2 grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Tgl Mulai</label>
+                            <input type="date" id="dhuha-date-start" class="w-full p-4 mt-1 bg-slate-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-cyan-500 font-bold text-sm">
+                        </div>
+                        <div>
+                            <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Tgl Selesai</label>
+                            <input type="date" id="dhuha-date-end" class="w-full p-4 mt-1 bg-slate-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-cyan-500 font-bold text-sm">
+                        </div>
+                    </div>
+                    
+                    <div id="dhuha-input-bulanan" class="hidden md:col-span-2 grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Pilih Bulan</label>
+                            <select id="dhuha-month-select" class="w-full p-4 mt-1 bg-slate-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-cyan-500 font-bold text-sm">
+                                <option value="01">Januari</option>
+                                <option value="02">Februari</option>
+                                <option value="03">Maret</option>
+                                <option value="04">April</option>
+                                <option value="05">Mei</option>
+                                <option value="06">Juni</option>
+                                <option value="07">Juli</option>
+                                <option value="08">Agustus</option>
+                                <option value="09">September</option>
+                                <option value="10">Oktober</option>
+                                <option value="11">November</option>
+                                <option value="12">Desember</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Pilih Tahun</label>
+                            <select id="dhuha-year-select" class="w-full p-4 mt-1 bg-slate-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-cyan-500 font-bold text-sm"></select>
+                        </div>
+                    </div>
+
+                    <button id="btn-tampilkan-dhuha" onclick="handleGenerateDhuhaPreview()" class="w-full md:col-span-4 bg-cyan-600 text-white font-black py-4 rounded-2xl mt-2 shadow-xl hover:bg-cyan-700 transition">
+                        <i class="fas fa-search mr-2"></i> TAMPILKAN DATA
+                    </button>
+                </div>
+
+                <div class="mt-8 border-t pt-6">
+                    <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Unduh Rekap Dhuha Sesuai Filter</h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <button onclick="downloadDhuhaPDF()" class="bg-rose-600 text-white font-black py-3 rounded-xl text-xs flex items-center justify-center gap-2">
+                            <i class="fas fa-file-pdf"></i> PDF MASAL (DHUHA)
+                        </button>
+                        <button onclick="downloadDhuhaExcel()" class="bg-emerald-600 text-white font-black py-3 rounded-xl text-xs flex items-center justify-center gap-2">
+                            <i class="fas fa-file-excel"></i> EXCEL (DHUHA)
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="preview-container-dhuha" class="hidden space-y-4">
+                <div class="bg-white p-6 md:p-10 rounded-[2.5rem] shadow-2xl overflow-x-auto border border-slate-50">
+                    <div class="text-center mb-10">
+                        <h2 class="text-3xl font-black text-slate-900 tracking-tighter">REKAPITULASI SHOLAT DHUHA</h2>
+                        <h3 id="report-class-name-dhuha" class="text-cyan-600 font-black uppercase tracking-[0.3em] text-sm mt-1">KELAS --</h3>
+                        <p id="report-date-dhuha" class="text-slate-400 text-xs mt-2 font-bold italic">--</p>
+                    </div>
+                    <table class="w-full">
+                        <thead id="dhuha-thead">
+                            <!-- Dynamic Header -->
+                        </thead>
+                        <tbody id="report-body-dhuha" class="text-sm"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB REKAP BULANAN -->
+        <section id="section-monthly" class="hidden space-y-6">
+            <div class="bg-white p-8 rounded-[2.5rem] shadow-md border border-emerald-50">
+                <div class="text-center mb-8">
+                    <h2 class="text-2xl font-black text-slate-800">Kalkulator Bulanan</h2>
+                    <p class="text-sm text-slate-400 mt-2">Unggah file Excel harian atau tarik data langsung dari Google Sheets</p>
+                    
+                    <div class="flex flex-col sm:flex-row justify-center gap-4 mt-6 max-w-2xl mx-auto bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                        <div class="flex-1 text-left">
+                            <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Tampilkan Data</label>
+                            <select id="rekap-tipe" onchange="if(Object.keys(aggregatedMonthlyData).length > 0) renderMonthlyTable();" class="w-full p-3 mt-1 bg-white border-none rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold text-sm shadow-sm">
+                                <option value="all">Semua Data</option>
+                                <option value="guru">Hanya Guru</option>
+                                <option value="siswa">Hanya Siswa</option>
+                            </select>
+                        </div>
+                        <div class="flex-1 text-left">
+                            <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Pilih Bulan Data</label>
+                            <select id="rekap-bulan" onchange="if(Object.keys(aggregatedMonthlyData).length > 0) renderMonthlyTable();" class="w-full p-3 mt-1 bg-white border-none rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold text-sm shadow-sm">
+                                <option value="0">Januari</option>
+                                <option value="1">Februari</option>
+                                <option value="2">Maret</option>
+                                <option value="3">April</option>
+                                <option value="4">Mei</option>
+                                <option value="5">Juni</option>
+                                <option value="6">Juli</option>
+                                <option value="7">Agustus</option>
+                                <option value="8">September</option>
+                                <option value="9">Oktober</option>
+                                <option value="10">November</option>
+                                <option value="11">Desember</option>
+                            </select>
+                        </div>
+                        <div class="flex-1 text-left">
+                            <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Pilih Tahun Data</label>
+                            <select id="rekap-tahun" onchange="if(Object.keys(aggregatedMonthlyData).length > 0) renderMonthlyTable();" class="w-full p-3 mt-1 bg-white border-none rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold text-sm shadow-sm">
+                                <!-- Populated via JS -->
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap justify-center gap-3 mt-6">
+                        <button onclick="downloadSampleExcel()" class="bg-slate-100 text-slate-600 px-4 py-2 rounded-xl text-xs font-bold hover:bg-slate-200 transition inline-flex items-center gap-2">
+                            <i class="fas fa-file-excel text-emerald-600"></i> Unduh Contoh Format
+                        </button>
+                        <button id="btn-sync-monthly" onclick="fetchMonthlyFromGoogleSheets()" class="bg-blue-50 text-blue-600 px-4 py-2 rounded-xl text-xs font-bold hover:bg-blue-100 transition inline-flex items-center gap-2">
+                            <i class="fas fa-cloud-download-alt text-blue-600"></i> Tarik Data dari Google Sheets
+                        </button>
+                    </div>
+                </div>
+                <div id="drop-zone" class="bg-emerald-50 p-8 rounded-[2rem] border-2 border-dashed border-emerald-200 text-center relative transition-all duration-300">
+                    <input type="file" id="monthly-upload" multiple accept=".xlsx, .xls" class="absolute inset-0 opacity-0 cursor-pointer" onchange="handleMonthlyUpload(this)">
+                    <div class="space-y-4 pointer-events-none">
+                        <div class="w-16 h-16 bg-white text-emerald-600 rounded-full flex items-center justify-center mx-auto shadow-sm">
+                            <i class="fas fa-cloud-upload-alt text-2xl"></i>
+                        </div>
+                        <div>
+                            <p class="font-black text-emerald-800">Klik atau seret (drag) file Excel ke sini</p>
+                            <p class="text-[10px] text-emerald-600 font-bold uppercase tracking-widest mt-1">Mendukung banyak file sekaligus</p>
+                        </div>
+                    </div>
+                </div>
+                <div id="upload-status" class="hidden mt-6 p-4 bg-slate-50 rounded-2xl flex flex-col gap-4">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-3">
+                            <i class="fas fa-file-excel text-emerald-600"></i>
+                            <p id="file-count-text" class="text-xs font-bold text-slate-700">0 file draf terpilih</p>
+                        </div>
+                        <button onclick="processMonthlyData()" class="bg-emerald-600 text-white text-[10px] font-black px-6 py-2 rounded-xl shadow-lg hover:bg-emerald-700 transition-colors">HITUNG SEKARANG</button>
+                    </div>
+                    <div id="draft-file-list" class="flex flex-col gap-2 max-h-40 overflow-y-auto pr-2 no-scrollbar">
+                        <!-- List draf file akan muncul di sini -->
+                    </div>
+                </div>
+            </div>
+            <div id="monthly-result-container" class="hidden bg-white p-6 md:p-10 rounded-[2.5rem] shadow-2xl overflow-x-auto">
+                <div class="flex flex-col md:flex-row justify-between items-center mb-10 gap-4">
+                    <div class="text-center md:text-left">
+                        <h2 class="text-2xl font-black text-slate-900">REKAPITULASI BULANAN</h2>
+                        <p class="text-xs text-slate-400 font-bold uppercase tracking-widest mt-1">Berdasarkan data yang diunggah</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2 justify-center">
+                        <button onclick="downloadMonthlyPDF()" class="bg-rose-700 text-white px-6 py-3 rounded-2xl font-black text-xs flex items-center gap-2">
+                            <i class="fas fa-file-pdf"></i> EKSPOR PDF
+                        </button>
+                        <button onclick="downloadMonthlyExcel()" class="bg-slate-900 text-white px-6 py-3 rounded-2xl font-black text-xs flex items-center gap-2">
+                            <i class="fas fa-file-excel"></i> EKSPOR EXCEL (.xlsx)
+                        </button>
+                    </div>
+                </div>
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr class="text-slate-400 text-[10px] uppercase tracking-widest border-b-2 border-slate-50">
+                            <th class="p-4 text-center">No</th>
+                            <th class="p-4 text-left">Nama</th>
+                            <th class="p-4 text-center">Kelas</th>
+                            <th class="p-4 text-center bg-emerald-50 text-emerald-700 rounded-tl-xl">Hadir</th>
+                            <th class="p-4 text-center bg-orange-50 text-orange-700">Terlambat</th>
+                            <th class="p-4 text-center bg-orange-100 text-orange-800">Rata-rata Terlambat</th>
+                            <th class="p-4 text-center bg-amber-50 text-amber-700">Sakit</th>
+                            <th class="p-4 text-center bg-blue-50 text-blue-700">Izin</th>
+                            <th class="p-4 text-center bg-rose-50 text-rose-700">Alfa</th>
+                            <th class="p-4 text-center bg-purple-50 text-purple-700 rounded-tr-xl">Persentase</th>
+                        </tr>
+                    </thead>
+                    <tbody id="monthly-body"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- TAB BENDAHARA (Khusus Admin) -->
+        <section id="section-bendahara" class="hidden space-y-6">
+            <div class="bg-white p-8 rounded-[2.5rem] shadow-md border border-amber-100">
+                <div class="text-center mb-8">
+                    <div class="w-16 h-16 bg-amber-50 text-amber-500 rounded-full flex items-center justify-center mx-auto mb-4 text-3xl shadow-sm">
+                        <i class="fas fa-wallet"></i>
+                    </div>
+                    <h2 class="text-2xl font-black text-slate-800">Rekap Potongan Guru</h2>
+                    <p class="text-sm text-slate-400 mt-2">Mode Bendahara - Kalkulasi otomatis potongan <span class="font-bold text-rose-500">Rp 5.000/ketidakhadiran</span></p>
+                </div>
+
+                <div class="flex flex-col sm:flex-row justify-center gap-4 mt-6 max-w-lg mx-auto bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                    <div class="flex-1 text-left">
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Bulan</label>
+                        <select id="bendahara-bulan" class="w-full p-3 mt-1 bg-white border-none rounded-xl outline-none focus:ring-2 focus:ring-amber-500 font-bold text-sm shadow-sm">
+                            <option value="0">Januari</option>
+                            <option value="1">Februari</option>
+                            <option value="2">Maret</option>
+                            <option value="3">April</option>
+                            <option value="4">Mei</option>
+                            <option value="5">Juni</option>
+                            <option value="6">Juli</option>
+                            <option value="7">Agustus</option>
+                            <option value="8">September</option>
+                            <option value="9">Oktober</option>
+                            <option value="10">November</option>
+                            <option value="11">Desember</option>
+                        </select>
+                    </div>
+                    <div class="flex-1 text-left">
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Tahun</label>
+                        <select id="bendahara-tahun" class="w-full p-3 mt-1 bg-white border-none rounded-xl outline-none focus:ring-2 focus:ring-amber-500 font-bold text-sm shadow-sm">
+                            <!-- Populated via JS -->
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap justify-center mt-6">
+                    <button id="btn-sync-bendahara" onclick="syncAndCalculateBendahara()" class="bg-amber-600 text-white px-8 py-4 rounded-2xl text-sm font-black hover:bg-amber-700 transition shadow-lg flex items-center gap-3">
+                        <i class="fas fa-sync-alt"></i> SINKRON & HITUNG POTONGAN
+                    </button>
+                </div>
+            </div>
+
+            <div id="bendahara-result-container" class="hidden bg-white p-6 md:p-10 rounded-[2.5rem] shadow-2xl overflow-x-auto border-t-8 border-amber-500">
+                <div class="flex flex-col md:flex-row justify-between items-center mb-10 gap-4">
+                    <div class="text-center md:text-left">
+                        <h2 class="text-2xl font-black text-slate-900">TABEL POTONGAN KEHADIRAN</h2>
+                        <p class="text-xs text-slate-400 font-bold uppercase tracking-widest mt-1">Hanya mencakup Dewan Guru</p>
+                    </div>
+                    <div>
+                        <button onclick="downloadBendaharaExcel()" class="bg-emerald-700 text-white px-6 py-3 rounded-2xl font-black text-xs flex items-center gap-2 hover:bg-emerald-800 transition">
+                            <i class="fas fa-file-excel"></i> EKSPOR EXCEL (.xlsx)
+                        </button>
+                    </div>
+                </div>
+
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr class="text-slate-400 text-[10px] uppercase tracking-widest border-b-2 border-slate-50">
+                            <th class="p-4 text-center">No</th>
+                            <th class="p-4 text-left">Nama Guru</th>
+                            <th class="p-4 text-center">Wajib Hadir</th>
+                            <th class="p-4 text-center bg-emerald-50 text-emerald-700 rounded-tl-xl">Realisasi Hadir</th>
+                            <th class="p-4 text-center bg-rose-50 text-rose-700">Tidak Hadir</th>
+                            <th class="p-4 text-right bg-amber-50 text-amber-700 rounded-tr-xl">Total Potongan (Rp)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="bendahara-body"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- TAB JADWAL GURU -->
+        <section id="section-jadwal" class="hidden space-y-6">
+            <div class="bg-white p-8 rounded-[2.5rem] shadow-md border border-emerald-50">
+                <div class="text-center mb-8">
+                    <h2 class="text-2xl font-black text-slate-800">Jadwal Kehadiran Guru</h2>
+                    <p class="text-sm text-slate-400 mt-2">Daftar hari wajib hadir untuk masing-masing dewan guru</p>
+                </div>
+                <div id="jadwal-guru-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <!-- Data jadwal akan di-render secara dinamis di sini -->
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB HARI EFEKTIF GURU -->
+        <section id="section-efektif" class="hidden space-y-6">
+            <div class="bg-white p-8 rounded-[2.5rem] shadow-md border border-emerald-50">
+                <div class="text-center mb-8">
+                    <h2 class="text-2xl font-black text-slate-800">Kalkulator Hari Efektif</h2>
+                    <p class="text-sm text-slate-400 mt-2">Hitung otomatis total hari wajib hadir guru dalam satu bulan tertentu</p>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+                    <div>
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Pilih Bulan</label>
+                        <select id="efektif-bulan" class="w-full p-4 mt-1 bg-slate-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold text-sm">
+                            <option value="0">Januari</option>
+                            <option value="1">Februari</option>
+                            <option value="2">Maret</option>
+                            <option value="3">April</option>
+                            <option value="4">Mei</option>
+                            <option value="5">Juni</option>
+                            <option value="6">Juli</option>
+                            <option value="7">Agustus</option>
+                            <option value="8">September</option>
+                            <option value="9">Oktober</option>
+                            <option value="10">November</option>
+                            <option value="11">Desember</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Pilih Tahun</label>
+                        <select id="efektif-tahun" class="w-full p-4 mt-1 bg-slate-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold text-sm">
+                            <!-- Populated via JS -->
+                        </select>
+                    </div>
+                    <div class="flex items-end">
+                        <button onclick="hitungHariEfektif()" class="w-full bg-emerald-600 text-white font-black py-4 rounded-2xl shadow-xl hover:bg-emerald-700 transition">
+                            <i class="fas fa-calculator mr-2"></i> HITUNG EFEKTIF
+                        </button>
+                    </div>
+                </div>
+
+                <div id="efektif-result-container" class="hidden overflow-x-auto mt-6 bg-white rounded-3xl shadow-sm border border-slate-100">
+                     <table class="w-full text-sm">
+                        <thead>
+                            <tr class="text-slate-400 text-[10px] uppercase tracking-widest border-b-2 border-slate-50">
+                                <th class="p-4 text-center w-12">No</th>
+                                <th class="p-4 text-left">Nama Guru</th>
+                                <th class="p-4 text-left">Jadwal Hari</th>
+                                <th class="p-4 text-center bg-emerald-50 text-emerald-700 rounded-t-xl">Total Hari Efektif</th>
+                            </tr>
+                        </thead>
+                        <tbody id="efektif-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Modal Login -->
+    <div id="modal-login" class="fixed inset-0 bg-slate-900/80 backdrop-blur-md hidden items-center justify-center z-[200] p-6">
+        <div class="bg-white rounded-[2.5rem] p-10 max-w-sm w-full shadow-2xl">
+            <div class="text-center mb-6">
+                <div class="w-16 h-16 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center mx-auto mb-4 text-2xl">
+                    <i class="fas fa-shield-alt"></i>
+                </div>
+                <h3 class="text-xl font-black text-slate-800">Admin Login</h3>
+                <p class="text-xs text-slate-400 font-bold mt-1 uppercase tracking-widest">Akses Kontrol Presensi</p>
+            </div>
+            <div class="space-y-4">
+                <input type="text" id="login-user" placeholder="Username" class="w-full p-4 bg-slate-50 rounded-2xl outline-none border-none focus:ring-2 focus:ring-emerald-500 font-medium">
+                <input type="password" id="login-pass" placeholder="Password" class="w-full p-4 bg-slate-50 rounded-2xl outline-none border-none focus:ring-2 focus:ring-emerald-500 font-medium">
+                <button onclick="handleLogin()" class="w-full bg-emerald-600 text-white py-4 rounded-2xl font-black uppercase tracking-widest text-sm shadow-lg">Masuk</button>
+                <button onclick="closeLoginModal()" class="w-full text-slate-400 text-xs font-bold mt-2">Batal</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Edit Presensi (Admin Only) -->
+    <div id="modal-edit" class="fixed inset-0 bg-slate-900/80 backdrop-blur-md hidden items-center justify-center z-[250] p-6">
+        <div class="bg-white rounded-[2.5rem] p-8 max-w-sm w-full shadow-2xl">
+            <h3 class="text-lg font-black text-slate-800 mb-2 uppercase">Edit Data Presensi</h3>
+            <p id="edit-student-name" class="text-xs font-bold text-emerald-600 mb-6 uppercase tracking-wider">NAMA SISWA</p>
+            <input type="hidden" id="edit-student-id">
+            
+            <div class="space-y-4">
+                <div>
+                    <label class="text-[10px] font-black text-slate-400 uppercase ml-1">Status Kehadiran</label>
+                    <select id="edit-status" class="w-full p-3 mt-1 bg-slate-50 rounded-xl outline-none border-none font-bold text-sm">
+                        <option value="HADIR">HADIR</option>
+                        <option value="IZIN DINAS">IZIN DINAS</option>
+                        <option value="IZIN PRIBADI">IZIN PRIBADI</option>
+                        <option value="SAKIT">SAKIT</option>
+                        <option value="ALFA">ALFA</option>
+                        <option value="IZIN">IZIN (UMUM)</option>
+                    </select>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="text-[10px] font-black text-slate-400 uppercase ml-1">Jam Masuk</label>
+                        <input type="text" id="edit-masuk" placeholder="07:00" class="w-full p-3 mt-1 bg-slate-50 rounded-xl outline-none border-none font-bold text-sm">
+                    </div>
+                    <div>
+                        <label class="text-[10px] font-black text-slate-400 uppercase ml-1">Jam Pulang</label>
+                        <input type="text" id="edit-pulang" placeholder="13:00" class="w-full p-3 mt-1 bg-slate-50 rounded-xl outline-none border-none font-bold text-sm">
+                    </div>
+                </div>
+                <div class="pt-4 space-y-2">
+                    <button onclick="saveEdit()" class="w-full bg-emerald-600 text-white py-3 rounded-xl font-black text-xs uppercase tracking-widest shadow-md">SIMPAN PERUBAHAN</button>
+                    <button onclick="closeEditModal()" class="w-full text-slate-400 text-[10px] font-black uppercase">BATAL</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Sukses Scan -->
+    <div id="modal-success" class="fixed inset-0 bg-slate-900/80 backdrop-blur-md hidden items-center justify-center z-[100] p-6">
+        <div class="bg-white rounded-[3rem] p-10 max-w-sm w-full text-center shadow-2xl">
+            <div class="w-24 h-24 bg-emerald-50 text-emerald-500 rounded-full flex items-center justify-center mx-auto mb-6 text-5xl"><i class="fas fa-check-circle"></i></div>
+            <h3 id="modal-name" class="text-2xl font-black text-slate-800 uppercase leading-tight">NAMA</h3>
+            <p id="modal-status-text" class="text-emerald-600 font-black mt-2 text-sm uppercase tracking-widest">BERHASIL PRESENSI</p>
+            <div class="bg-slate-50 p-4 rounded-3xl my-8">
+                <p id="modal-time" class="text-2xl font-black text-slate-700">00:00</p>
+                <p id="modal-late-text" class="text-rose-500 font-black mt-2 text-xs uppercase hidden">Terlambat</p>
+            </div>
+            <button onclick="closeModal()" class="w-full bg-slate-900 text-white py-5 rounded-[2rem] font-black shadow-xl uppercase text-sm tracking-widest">TUTUP</button>
+        </div>
+    </div>
+
+    <!-- Modal QR / ID Card -->
+    <div id="modal-qr" class="fixed inset-0 bg-slate-900/90 backdrop-blur-xl hidden items-center justify-center z-[100] p-6">
+        <div class="bg-white rounded-[3rem] overflow-hidden max-w-sm w-full shadow-2xl">
+            <div id="id-card-element" class="p-10 bg-white text-center relative">
+                <div class="absolute top-0 left-0 w-full h-28 bg-emerald-800"></div>
+                <div class="relative z-10">
+                    <div class="w-24 h-24 bg-white rounded-[2rem] mx-auto p-1 shadow-2xl mb-6 flex items-center justify-center">
+                        <div class="w-full h-full bg-emerald-50 rounded-[1.8rem] flex items-center justify-center text-emerald-800 text-3xl font-black">ID</div>
+                    </div>
+                    <h3 id="qr-modal-name" class="text-xl font-black text-slate-800 uppercase leading-tight">NAMA</h3>
+                    <p id="qr-modal-class" class="text-xs text-emerald-600 font-black uppercase mt-1 mb-8">KATEGORI</p>
+                    <div id="qrcode-container" class="bg-slate-50 p-6 rounded-[2.5rem] inline-block"></div>
+                </div>
+            </div>
+            <div class="p-6 bg-slate-50 flex gap-3 border-t">
+                <button onclick="downloadJPG('id-card-element', 'ID_Card')" class="flex-1 bg-emerald-600 text-white py-4 rounded-2xl font-black text-xs uppercase">DOWNLOAD</button>
+                <button onclick="closeQrModal()" class="px-8 bg-white border text-slate-400 py-4 rounded-2xl font-black text-xs uppercase">BATAL</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Data Dasar & Config
+        const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyNFChdhJBm21Gpg8zWfsM_PYWwYExtQQYC4MatsS02Frg4oBWZwXMMToako5kznIyPOw/exec";
+
+        // Akun Admin
+        const adminAccounts = {
+            "zzx": "09101993",
+            "yunika": "111111"
+        };
+
+        const rawTeachers = [
+            { name: "BAYU SASMITA AJI", nik: "3510090910930003" }, { name: "NURUL FAUJI", nik: "3510031401910003" },
+            { name: "Arifatul Hikmah", nik: "3510225209990004" }, { name: "Kunna Nandya Ayu Farida", nik: "3510234905990001" },
+            { name: "Dewi Fitriani", nik: "3510236201000003" }, { name: "ABDUL YAZID", nik: "3510220902850002" },
+            { name: "Syaidah Rosyida Rosyid", nik: "3510236402000001" }, { name: "Zulfa Safinatul Jannah", nik: "3510234308990002" },
+            { name: "Yunika Dwi Pramudita", nik: "3510074106020006" }, { name: "Imam Syafi'i", nik: "1807223010910002" },
+            { name: "EKO WIYONO", nik: "6402162705840002" }, { name: "Rizki Nur Kholis", nik: "1807213110000002" },
+            { name: "Akbar Nuris", nik: "3510233012820005" }, { name: "Rifqi Fuadi Ahmad", nik: "3306060707010007" },
+            { name: "Moh Tamam", nik: "35100209097300006" }, { name: "Titian Sarifah", nik: "3510024303970001" }
+        ];
+
+        // Data Jadwal Guru
+        const teacherSchedules = [
+            { name: "BAYU SASMITA AJI", ttl: "Banyuwangi, 09/10/1993", nik: "3510090910930003", hari: "senin, selasa, rabu, kamis" },
+            { name: "NURUL FAUJI", ttl: "Banyuwangi, 14/01/1991", nik: "3510031401910003", hari: "senin, rabu, kamis, minggu" },
+            { name: "Arifatul Hikmah", ttl: "Banyuwangi, 12 - 09 - 1996", nik: "3510225209990004", hari: "senin, selasa, rabu, kamis, sabtu" },
+            { name: "Kunna Nandya Ayu Farida", ttl: "Banyuwangi, 09 Mei 1999", nik: "3510234905990001", hari: "senin, rabu, kamis, sabtu" },
+            { name: "Dewi Fitriani", ttl: "Banyuwangi, 22 Januari 2000", nik: "3510236201000003", hari: "senin, rabu, kamis, sabtu" },
+            { name: "ABDUL YAZID", ttl: "BWI 09 1985", nik: "3510220902850002", hari: "senin, selasa, kamis" },
+            { name: "Syaidah Rosyida Rosyid", ttl: "Jember, 24 Februari 2000", nik: "3510236402000001", hari: "senin, selasa, rabu, sabtu, minggu" },
+            { name: "Zulfa Safinatul Jannah", ttl: "Banyuwangi, 03 Agustus 1999", nik: "3510234308990002", hari: "-" },
+            { name: "Yunika Dwi Pramudita", ttl: "Banyuwangi, 1 Juni 2002", nik: "3510074106020006", hari: "senin, kamis, sabtu, minggu" },
+            { name: "Imam Syafi'i", ttl: "Lampung Timur, 30/10/1991", nik: "1807223010910002", hari: "senin, selasa, rabu, kamis, minggu" },
+            { name: "EKO WIYONO", ttl: "Banyuwangi 27 /05/1984", nik: "6402162705840002", hari: "-" },
+            { name: "Rizki Nur Kholis", ttl: "Way Jepara 31/10/2000", nik: "1807213110000002", hari: "selasa, rabu, kamis, sabtu, minggu" },
+            { name: "Akbar Nuris", ttl: "Banyuwangi, 30/12/1982", nik: "3510233012820005", hari: "selasa, kamis, sabtu, minggu" },
+            { name: "Rifqi Fuadi Ahmad", ttl: "Purworejo, 07 Juli 2001", nik: "3306060707010007", hari: "selasa, rabu" },
+            { name: "Moh Tamam", ttl: "Banyuwangi,09/09/1973", nik: "35100209097300006", hari: "minggu" },
+            { name: "Titian Sarifah", ttl: "Banyuwangi, 03 Maret 1997", nik: "3510024303970001", hari: "selasa, rabu, kamis, sabtu, minggu" }
+        ];
+
+        // Data Guru Piket
+        const piketSchedules = {
+            'senin': ['Kunna Nandya Ayu Farida', 'BAYU SASMITA AJI', 'ABDUL YAZID'],
+            'selasa': ['akbar nuris', 'arifatul hikmah', 'rizki nur kholis'],
+            'rabu': ['syaidah rosyida rosyid', 'nurul fauji', 'kunna nandya ayu farida'],
+            'kamis': ['BAYU SASMITA AJI', 'titian sarifah', 'abdul yazid', 'yunika dwi pramudita'],
+            'jumat': [],
+            'sabtu': ['akbar nuris', 'arifatul hikmah', 'rizki nur kholis', 'yunika dwi pramudita'],
+            'minggu': ['moh tamam', 'titian sarifah', 'syaidah rosyida rosyid', 'nurul fauji']
+        };
+        
+        // Daftar nama mentah
+        const s7 = ["AHMAD ABID ALKIROM", "AHMAD ATA SAYYIDINAL FITROH", "AHMAD FAIZ ALFAJAR", "AHMAD SANDI KURNIAWAN", "ALYA FASYA RAHMADHANY", "ASHIFA AULYANA ZHARA PUTRI", "ASLIH ZARIKA FITRIANA", "AZKI SATRIO PINARCOYO", "ERVINA SHALUN NAJUWAILFA", "NIHAYATUL KHUSNA", "IZA KAMELIYA WAFIQOH", "JIBRIL THIBIL FUADIM", "NIZAM ALFIYAN DWI PUTRA", "MIRANDA SYAQUILA RAMADHANI", "MOHAMMAD RAFA SYAKIRA", "MOKHAMAD FIRMAN MAULANA", "MUHAMMAD FADLI RIZA AZIZI", "MUHAMMAD REYFAN", "MUHAMMAD SOFIL FUADI", "MUHAMMAD ZAKY FUAD", "NAJIB NABIHAN", "NIK'MAH KHILFA SAADAH", "VIO NILLA ZAHRA"];
+        const s8 = ["ACHMAD IRFAN MAULANA RIDWAN", "ACHMADA DZAKWAN BUMI AT TAQIY", "AHMAD FAJRI AL ABRORI", "AHMAD FAWAID", "AHMAD NAUFAL MURTADHO", "Ahmad Reza Mustopa", "Ahmad Wildan Arrosyid", "ALYA GHINA AKMALIYA", "ANGGELICA HESTI SEPTIANA", "ASNA AFIDHTAMALLA", "AYU ATIKA HUSNA", "CLARISA AURELIA ZAHARA", "DE NAYUTHANAYA", "DEVINA AULIA MAGHFIROH", "DIAN IZZAH HIDAYATUL M", "FRITE MOCHAMMAD NAZAM", "IZZA SHAFA AFIFAH", "KAFA HALIYATUL MAGFIROH", "M. IQBAL ALFIANSYAH", "MOH ATA BIHIL ASNA", "MOH. NABHAN SHOFA AL-AUFA", "MOH. IHSANUDIN FAHMI", "MUHAMAD AKBAR MAULANA", "MUHAMMAD ALFARIZQI", "MUHAMMAD ALFIN NUR ROHMAN", "MUHAMMAD HAFIDZ ABDILLAH VAIZIN", "MUHAMMAD KAISAN KHABIR", "MUHAMMAD RIDWAN", "VIVA NURFARIHA", "Rangga Maulana Putra", "RIFKI AULIA RAMADHANI", "UMI NUFATUL HASANAH", "Revan Azmi Falih"];
+        const s9 = ["AGHNI RANIM SYAHRANI", "AHDA MIN IHDAL AULIYA", "AHMAD DANYALIN ASRORI", "ASYFA TAUFIQOH", "ATIQOTU MAULAYA JANZABILA", "AURINA SALSABILA", "DIA AGHISTA NURIYASARI", "EKA MAULIDA TUSHOLEHA", "HAFIZA CAHAYANI", "HILWA AFKARINA BILKAYS", "Muhammad Arif Setiawan", "KHILYA ERFINA RAMADHANI", "KHOFIYA ALFI AZ ZAHIRA", "LATIFAH KHUSNAWATI", "M ZAHRUL FUAD", "M. ARIQ ALNGAQILA FIKRI", "M. HASBUNAL KAFI", "M. ULIL IQBAL MAULANA", "M.ARKA AZMI AFIFY", "MIRZA MAULANA S", "MUHAMMAD ADLY FIRMANSAH", "MUHAMMAD FATHAN TAMAMI", "PUJI RAHAYU", "NURDIANA KUSTIFA RINDAYANTI", "Raissa Nathania Damayanti", "SUKRON KHAMID", "TIRTA NAWAWI", "SYAHNA ILINA NUR WASILATUL KHUSNA"];
+        const s10 = ["CHEISYA ANINDIYA EFFENDI", "AINUSIFA AZZAHRA", "DAVA ALFARISI", "HANI AZIZATUL LUTDFI LU'LUAH", "M. KHOLILULOH KANIFUDIN", "MOCH. RAFEL JUNAIDI", "MOCH. RIFAL JUNAIDI", "MUHAMMAD HADIQ NASRULLAH", "MUHAMMAD NUR HAQIQI", "MUHAMMAD RIZAL NUR AZIZI", "NABILA RIZQI AULIA", "PUTRI KHAYLA RASENDRIYA AZZAHRA", "RAYHAN FAEL AHMAD", "SAHHILNA NAILAN NUHA", "SELLA HASYAH OKTOVIA", "SUCI LESTIANA LESTARI", "WILDA NADIA MAYA BANAR", "CLARYSCA ZAHROTTUSSITA", "MOH. SULTON ABDUL MALIK", "IZA AFKARINA NURDIANA", "FASIHUL FIKRI"];
+        const s11 = ["AGUS AKHIT MUSAFA'", "AISHA ELOK IKHSANTI", "AZIZAH FACHILLAH FAZA`", "DINA NUR AINI", "AHMAD NOVAL", "DWI JULI ANTIKA", "ERICK MAULANA YUSUF", "FIYYA ROHMATUL IZZA", "GALIH WAHYU PERMANA PUTRA", "IQOIZZA AYLEEN NASYWA", "KHOIRUN NISA", "KHUMAIROH IZZAH MADINAH", "KIRANA CAHYA SETYA APSARI", "MOHAMMAD SYUKRON ANAN MUBAROK", "MUHAMMAD FACHRYZAL", "MUHAMMAD HASAN NAHRIL `ULUM", "NADHIFATUS SALWA", "REZA TRI WIDODO", "SAFA AULIA", "SYAHRUL ZAQI RAMADHANI", "SYIFA UNSIATUS SARIROH", "WAHYUDIN"];
+        const s12 = ["MUHAMMAD KHOIRUL ZULFAN", "AHMAD DARIS SYAFAAT", "ALFA FAKHRU TOLIBIN", "DINA MUSTIKA PUTRI", "ILYAS BAIHAKI", "INDANA KHOIRUN NISAK", "M MUSTAKIM", "M. FAZA JANUARIZQI AZZAKI", "MAULIDA ROBIATUL ADAWIYAH", "MOH. KHOIRUL WARO", "MUHAMMAD FAHRI EFENDI", "MUHAMMAD HANIFUDDIN", "NISRINA KHOIRUN NISA'", "NURSAFIKA AFRIANTI", "RAMA CATUR SAPUTRA", "ROSSIANA WULANDARI", "SEKAR MAWAR NINGRUM", "VINA AZMIYATUL MAWADDAH", "YENI MILATI AZKA"];
+
+        // Helper Normalisasi ID
+        const normalizeID = (str) => str.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+        const teacherData = rawTeachers.map(t => ({ id: t.nik, name: t.name, class: "GURU", type: "GURU" }));
+        const mapSiswa = (list, cls) => list.map(name => ({ id: normalizeID(name), name, class: cls, type: 'SISWA' }));
+        
+        const allUsers = [...teacherData, ...mapSiswa(s7, 'SMP 7'), ...mapSiswa(s8, 'SMP 8'), ...mapSiswa(s9, 'SMP 9'), ...mapSiswa(s10, 'MA 10'), ...mapSiswa(s11, 'MA 11'), ...mapSiswa(s12, 'MA 12')];
+        const allClasses = ["GURU", "SMP 7", "SMP 8", "SMP 9", "MA 10", "MA 11", "MA 12"];
+
+        let attendanceData = [];
+        let dhuhaData = [];
+        let globalFetchedDhuhaData = []; 
+        let bendaharaCalculatedData = []; // State untuk tabel Bendahara
+        
+        let html5QrCode = null;
+        let html5QrCodeDhuha = null;
+        let isAdmin = false;
+        let isProcessing = false;
+        let isProcessingDhuha = false;
+        let lastScannedId = "";
+        let monthlyFiles = [];
+        let aggregatedMonthlyData = {};
+
+        window.onload = () => { 
+            renderStudentList(allUsers); 
+            initScanner(); 
+            initDragAndDrop();
+            renderJadwalGuru();
+            initBulanTahunSelects();
+        };
+
+        // --- HARI EFEKTIF GURU & REKAP BULANAN & BENDAHARA INIT ---
+        function initBulanTahunSelects() {
+            const currentYear = new Date().getFullYear();
+            const yearSelectEfektif = document.getElementById('efektif-tahun');
+            const yearSelectRekap = document.getElementById('rekap-tahun');
+            const yearSelectDhuha = document.getElementById('dhuha-year-select');
+            const yearSelectBendahara = document.getElementById('bendahara-tahun');
+            
+            for(let i = currentYear - 2; i <= currentYear + 2; i++) {
+                const opt = document.createElement('option');
+                opt.value = i;
+                opt.innerText = i;
+                if(i === currentYear) opt.selected = true;
+
+                if(yearSelectEfektif) yearSelectEfektif.appendChild(opt.cloneNode(true));
+                if(yearSelectRekap) yearSelectRekap.appendChild(opt.cloneNode(true));
+                if(yearSelectDhuha) yearSelectDhuha.appendChild(opt.cloneNode(true));
+                if(yearSelectBendahara) yearSelectBendahara.appendChild(opt.cloneNode(true));
+            }
+            
+            const currentMonth = new Date().getMonth();
+            if(document.getElementById('efektif-bulan')) document.getElementById('efektif-bulan').value = currentMonth;
+            if(document.getElementById('rekap-bulan')) document.getElementById('rekap-bulan').value = currentMonth;
+            if(document.getElementById('dhuha-month-select')) document.getElementById('dhuha-month-select').value = String(currentMonth + 1).padStart(2, '0');
+            if(document.getElementById('bendahara-bulan')) document.getElementById('bendahara-bulan').value = currentMonth;
+        }
+
+        function hitungHariEfektif() {
+            const bulan = parseInt(document.getElementById('efektif-bulan').value);
+            const tahun = parseInt(document.getElementById('efektif-tahun').value);
+            
+            const daysCount = { 'minggu': 0, 'senin': 0, 'selasa': 0, 'rabu': 0, 'kamis': 0, 'jumat': 0, 'sabtu': 0 };
+            const jsDayMap = ['minggu', 'senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];
+            
+            const date = new Date(tahun, bulan, 1);
+            while(date.getMonth() === bulan) {
+                const dayName = jsDayMap[date.getDay()];
+                daysCount[dayName]++;
+                date.setDate(date.getDate() + 1);
+            }
+
+            const tbody = document.getElementById('efektif-body');
+            tbody.innerHTML = teacherSchedules.map((t, i) => {
+                const hariWajib = t.hari.toLowerCase().split(',').map(h => h.trim()).filter(h => h && h !== '-');
+                let totalHari = 0;
+                hariWajib.forEach(h => { if (daysCount[h]) totalHari += daysCount[h]; });
+
+                return `
+                    <tr class="border-b border-slate-50 hover:bg-slate-50 transition-colors">
+                        <td class="p-4 text-center font-bold text-slate-400 text-xs">${i+1}</td>
+                        <td class="p-4"><p class="font-black text-slate-800 text-xs uppercase">${t.name}</p></td>
+                        <td class="p-4 text-xs font-bold text-slate-500 uppercase">${t.hari}</td>
+                        <td class="p-4 text-center font-black text-emerald-600 text-lg">${totalHari} Hari</td>
+                    </tr>
+                `;
+            }).join('');
+
+            document.getElementById('efektif-result-container').classList.remove('hidden');
+        }
+
+        // --- BENDAHARA LOGIC ---
+        async function syncAndCalculateBendahara() {
+            if(!GOOGLE_SCRIPT_URL) { alert("URL Google Script belum diatur!"); return; }
+            
+            const btn = document.getElementById('btn-sync-bendahara');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> MENARIK DATA & MENGHITUNG...';
+            
+            try {
+                // Tarik seluruh data (serupa dengan bulanan)
+                const response = await fetch(GOOGLE_SCRIPT_URL + "?action=get_all_data");
+                const result = await response.json();
+                
+                if (result.status === "success" && result.data) {
+                    // Reset data bulanan untuk mapping kehadiran
+                    aggregatedMonthlyData = {};
+                    allUsers.forEach(u => { aggregatedMonthlyData[u.name] = { name: u.name, class: u.class, HADIR: 0, SAKIT: 0, IZIN: 0, ALFA: 0, lateMinutes: 0 }; });
+                    
+                    // Filter records per bulan dan tahun yang di select
+                    const selectedMonth = parseInt(document.getElementById('bendahara-bulan').value); // 0-11
+                    const selectedYear = parseInt(document.getElementById('bendahara-tahun').value);
+                    
+                    result.data.forEach(row => {
+                        // Data tanggal biasanya diformat DD-MM-YYYY
+                        if(row.tanggal) {
+                            const dateParts = row.tanggal.split('-');
+                            if(dateParts.length === 3) {
+                                const rowMonth = parseInt(dateParts[1]) - 1; // Jadikan 0-11
+                                const rowYear = parseInt(dateParts[2]);
+                                
+                                if(rowMonth === selectedMonth && rowYear === selectedYear) {
+                                    const name = row.nama || row.Nama || row.name; 
+                                    const status = row.status || row.Status || 'ALFA';
+                                    
+                                    const matchedUser = allUsers.find(u => u.name.toLowerCase() === (name || "").toLowerCase());
+                                    if (matchedUser && matchedUser.class === "GURU" && aggregatedMonthlyData[matchedUser.name]) {
+                                        const normalizedStatus = status.toUpperCase().trim();
+                                        aggregatedMonthlyData[matchedUser.name][normalizedStatus] = (aggregatedMonthlyData[matchedUser.name][normalizedStatus] || 0) + 1;
+                                    }
+                                }
+                            }
+                        }
+                    });
+                    
+                    // Kalkulasi berdasarkan jadwal efektif
+                    hitungPotonganBendahara();
+                } else {
+                    alert("Gagal menarik data. Pastikan Google Script Anda merespon dengan data JSON.");
+                }
+            } catch (error) {
+                console.error("Error Fetching Data:", error);
+                alert("Gagal terhubung ke Google Sheets.");
+            } finally {
+                btn.innerHTML = originalText;
+            }
+        }
+
+        function hitungPotonganBendahara() {
+            const bulan = parseInt(document.getElementById('bendahara-bulan').value);
+            const tahun = parseInt(document.getElementById('bendahara-tahun').value);
+            
+            const daysCount = { 'minggu': 0, 'senin': 0, 'selasa': 0, 'rabu': 0, 'kamis': 0, 'jumat': 0, 'sabtu': 0 };
+            const jsDayMap = ['minggu', 'senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];
+            const date = new Date(tahun, bulan, 1);
+            while(date.getMonth() === bulan) {
+                daysCount[jsDayMap[date.getDay()]]++;
+                date.setDate(date.getDate() + 1);
+            }
+
+            const tbody = document.getElementById('bendahara-body');
+            let html = '';
+            let totalPotonganKeseluruhan = 0;
+            bendaharaCalculatedData = [];
+
+            teacherSchedules.forEach((t, i) => {
+                const hariWajib = t.hari.toLowerCase().split(',').map(h => h.trim()).filter(h => h && h !== '-');
+                let totalWajib = 0;
+                hariWajib.forEach(h => { if (daysCount[h]) totalWajib += daysCount[h]; });
+
+                const record = Object.values(aggregatedMonthlyData).find(d => d.name.toLowerCase() === t.name.toLowerCase());
+                const totalHadir = record ? record.HADIR : 0;
+                
+                let tidakHadir = totalWajib - totalHadir;
+                if (tidakHadir < 0) tidakHadir = 0; 
+                
+                const potongan = tidakHadir * 5000;
+                totalPotonganKeseluruhan += potongan;
+
+                bendaharaCalculatedData.push({
+                    no: i + 1,
+                    nama: t.name,
+                    wajib: totalWajib,
+                    hadir: totalHadir,
+                    alfa: tidakHadir,
+                    potongan: potongan
+                });
+
+                html += `
+                    <tr class="border-b border-slate-50 hover:bg-slate-50 transition-colors">
+                        <td class="p-4 text-center text-xs font-bold text-slate-400">${i+1}</td>
+                        <td class="p-4"><p class="font-black text-slate-800 text-xs uppercase">${t.name}</p></td>
+                        <td class="p-4 text-center font-bold text-slate-500">${totalWajib}</td>
+                        <td class="p-4 text-center font-black text-emerald-600">${totalHadir}</td>
+                        <td class="p-4 text-center font-black text-rose-500">${tidakHadir}</td>
+                        <td class="p-4 text-right font-black text-rose-700">Rp ${potongan.toLocaleString('id-ID')}</td>
+                    </tr>
+                `;
+            });
+
+            html += `
+                <tr class="bg-amber-50/50">
+                    <td colspan="5" class="p-4 text-right font-black text-slate-800 uppercase">Total Keseluruhan Potongan Bulan Ini:</td>
+                    <td class="p-4 text-right font-black text-rose-700 text-lg">Rp ${totalPotonganKeseluruhan.toLocaleString('id-ID')}</td>
+                </tr>
+            `;
+
+            tbody.innerHTML = html;
+            document.getElementById('bendahara-result-container').classList.remove('hidden');
+        }
+
+        function downloadBendaharaExcel() {
+            if(bendaharaCalculatedData.length === 0) {
+                alert("Data potongan belum dikalkulasi. Silakan tekan tombol SINKRON & HITUNG POTONGAN.");
+                return;
+            }
+
+            const wb = XLSX.utils.book_new();
+            const bulanSelect = document.getElementById('bendahara-bulan');
+            const namaBulan = bulanSelect.options[bulanSelect.selectedIndex].text;
+            const tahun = document.getElementById('bendahara-tahun').value;
+
+            const exportData = bendaharaCalculatedData.map(d => ({
+                'No': d.no,
+                'Nama Guru': d.nama,
+                'Wajib Hadir': d.wajib,
+                'Realisasi Hadir': d.hadir,
+                'Tidak Hadir': d.alfa,
+                'Total Potongan (Rp)': d.potongan
+            }));
+
+            // Footer
+            const total = bendaharaCalculatedData.reduce((acc, curr) => acc + curr.potongan, 0);
+            exportData.push({});
+            exportData.push({
+                'Tidak Hadir': 'TOTAL KESELURUHAN:',
+                'Total Potongan (Rp)': total
+            });
+            exportData.push({});
+            exportData.push({ 'No': 'Presensi Subulussalam - Khusus Bendahara' });
+
+            const ws = XLSX.utils.json_to_sheet(exportData);
+            XLSX.utils.book_append_sheet(wb, ws, `Potongan_${namaBulan}_${tahun}`);
+            XLSX.writeFile(wb, `Potongan_Guru_${namaBulan}_${tahun}.xlsx`);
+        }
+
+        // --- RENDER JADWAL GURU ---
+        function renderJadwalGuru() {
+            const container = document.getElementById('jadwal-guru-list');
+            if(!container) return;
+
+            const days = [
+                { id: 'senin', title: 'Senin' },
+                { id: 'selasa', title: 'Selasa' },
+                { id: 'rabu', title: 'Rabu' },
+                { id: 'kamis', title: 'Kamis' },
+                { id: 'jumat', title: "Jum'at (Libur)" },
+                { id: 'sabtu', title: 'Sabtu' },
+                { id: 'minggu', title: 'Minggu' }
+            ];
+
+            const jsDayMap = ['minggu', 'senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];
+            const currentDayId = jsDayMap[new Date().getDay()];
+
+            container.innerHTML = days.map(day => {
+                let scheduledTeachers = [];
+                if (day.id !== 'jumat') {
+                    scheduledTeachers = teacherSchedules.filter(t => t.hari.toLowerCase().includes(day.id));
+                }
+
+                let teacherListHTML = "";
+                if (day.id === 'jumat') {
+                    teacherListHTML = `
+                        <div class="mt-4 p-6 bg-rose-50 rounded-2xl text-center border border-rose-100 flex flex-col items-center justify-center h-full">
+                            <i class="fas fa-bed text-rose-300 text-4xl mb-3"></i>
+                            <p class="text-rose-600 font-black text-sm uppercase tracking-widest">Libur Nasional</p>
+                        </div>`;
+                } else if (scheduledTeachers.length > 0) {
+                    teacherListHTML = `<div class="mt-4 space-y-2">` + 
+                        scheduledTeachers.map((t, idx) => {
+                            const isPresent = (day.id === currentDayId) && attendanceData.some(a => a.studentId === t.nik && a.status === 'HADIR');
+                            const isPiket = piketSchedules[day.id] && piketSchedules[day.id].some(name => name.toLowerCase() === t.name.toLowerCase());
+                            
+                            let bgClass = 'bg-white border-slate-100 hover:border-emerald-200';
+                            let numClass = 'bg-emerald-50 text-emerald-600';
+                            let textClass = 'text-slate-700 font-bold';
+                            let rightElement = '';
+
+                            if (isPresent) {
+                                bgClass = 'bg-emerald-50 border-emerald-300 shadow-md';
+                                numClass = 'bg-emerald-500 text-white';
+                                textClass = 'text-emerald-800 font-black';
+                                rightElement = '<i class="fas fa-check-circle text-emerald-500 text-lg ml-2"></i>';
+                            }
+
+                            if (isPiket) {
+                                textClass = 'text-amber-500 font-black';
+                                rightElement = '<span class="bg-amber-100 text-amber-700 text-[8px] px-2 py-1 rounded-md ml-2 font-black tracking-widest uppercase">PIKET</span>' + rightElement;
+                                
+                                if (!isPresent) {
+                                    bgClass = 'bg-amber-50 border-amber-200 shadow-sm';
+                                    numClass = 'bg-amber-100 text-amber-600';
+                                }
+                            }
+
+                            return `
+                                <div class="flex items-center gap-3 ${bgClass} p-3 rounded-xl border transition-colors">
+                                    <div class="w-7 h-7 rounded-lg ${numClass} flex items-center justify-center font-black text-[10px] shrink-0">${idx + 1}</div>
+                                    <div class="flex-1 min-w-0 flex items-center justify-between">
+                                        <p class="text-xs ${textClass} uppercase truncate">${t.name}</p>
+                                        <div class="flex items-center">
+                                            ${rightElement}
+                                        </div>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('') + `</div>`;
+                } else {
+                    teacherListHTML = `
+                        <div class="mt-4 p-6 bg-slate-100 rounded-2xl text-center flex flex-col items-center justify-center h-full">
+                            <p class="text-slate-400 font-bold text-xs">Tidak ada jadwal</p>
+                        </div>`;
+                }
+
+                return `
+                    <div class="bg-slate-50 p-6 rounded-3xl border border-slate-100 shadow-sm hover:shadow-md transition-shadow flex flex-col h-full">
+                        <div class="flex items-center justify-between border-b border-slate-200 pb-4">
+                            <h3 class="font-black ${day.id === 'jumat' ? 'text-rose-600' : 'text-slate-800'} text-lg uppercase flex items-center gap-2">
+                                <i class="fas ${day.id === 'jumat' ? 'fa-calendar-times' : 'fa-calendar-day'} ${day.id === 'jumat' ? 'text-rose-500' : 'text-emerald-500'}"></i> 
+                                ${day.title}
+                            </h3>
+                            <span class="bg-white border border-slate-200 ${day.id === 'jumat' ? 'text-rose-500' : 'text-slate-500'} font-black text-[10px] px-3 py-1 rounded-xl shadow-sm">
+                                ${scheduledTeachers.length} GURU
+                            </span>
+                        </div>
+                        <div class="flex-1 flex flex-col">
+                            ${teacherListHTML}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // --- DRAG AND DROP DRAFT INIT ---
+        function initDragAndDrop() {
+            const dropZone = document.getElementById('drop-zone');
+            if(!dropZone) return;
+
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, preventDefaults, false);
+            });
+
+            function preventDefaults(e) { e.preventDefault(); e.stopPropagation(); }
+
+            ['dragenter', 'dragover'].forEach(eventName => {
+                dropZone.addEventListener(eventName, () => {
+                    dropZone.classList.add('bg-emerald-100', 'border-emerald-500');
+                    dropZone.classList.remove('bg-emerald-50', 'border-emerald-200');
+                }, false);
+            });
+
+            ['dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, () => {
+                    dropZone.classList.remove('bg-emerald-100', 'border-emerald-500');
+                    dropZone.classList.add('bg-emerald-50', 'border-emerald-200');
+                }, false);
+            });
+
+            dropZone.addEventListener('drop', (e) => {
+                const dt = e.dataTransfer;
+                const files = dt.files;
+                const fileInput = document.getElementById('monthly-upload');
+                fileInput.files = files;
+                handleMonthlyUpload(fileInput);
+            }, false);
+        }
+
+        // --- AUDIO ENGINE ---
+        let indonesianVoice = null;
+
+        // Pre-load voices to avoid delay on first scan
+        function preloadVoices() {
+            const voices = window.speechSynthesis.getVoices();
+            indonesianVoice = voices.find(voice => voice.lang === 'id-ID' || voice.lang === 'id_ID');
+        }
+
+        // Initialize voices on load and when they change
+        window.speechSynthesis.onvoiceschanged = preloadVoices;
+        
+        function playSuccessVoice(name) {
+            // Cancel any ongoing speech to start the new one immediately
+            window.speechSynthesis.cancel();
+            
+            const formattedName = name.toLowerCase(); 
+            const msg = new SpeechSynthesisUtterance();
+            msg.text = `Hadir, ${formattedName}`;
+            msg.lang = 'id-ID';
+            msg.rate = 1.0; 
+            
+            if (indonesianVoice) {
+                msg.voice = indonesianVoice;
+            } else {
+                // Fallback in case voiceschanged hasn't fired yet
+                const voices = window.speechSynthesis.getVoices();
+                const fallbackVoice = voices.find(voice => voice.lang === 'id-ID' || voice.lang === 'id_ID');
+                if (fallbackVoice) msg.voice = fallbackVoice;
+            }
+
+            // Speak immediately
+            window.speechSynthesis.speak(msg);
+        }
+
+        function playErrorSound() {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc1 = ctx.createOscillator();
+            const osc2 = ctx.createOscillator();
+            const gain = ctx.createGain();
+
+            osc1.type = 'sawtooth';
+            osc1.frequency.setValueAtTime(150, ctx.currentTime);
+            osc1.frequency.exponentialRampToValueAtTime(80, ctx.currentTime + 0.3);
+
+            osc2.type = 'sawtooth';
+            osc2.frequency.setValueAtTime(150, ctx.currentTime + 0.3);
+            osc2.frequency.exponentialRampToValueAtTime(80, ctx.currentTime + 0.6);
+
+            gain.gain.setValueAtTime(0.1, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.6);
+
+            osc1.connect(gain);
+            osc2.connect(gain);
+            gain.connect(ctx.destination);
+
+            osc1.start();
+            osc1.stop(ctx.currentTime + 0.3);
+            osc2.start(ctx.currentTime + 0.3);
+            osc2.stop(ctx.currentTime + 0.6);
+        }
+
+        // Tab Switcher
+        async function switchTab(tab) {
+            document.querySelectorAll('section').forEach(s => s.classList.add('hidden'));
+            document.getElementById(`section-${tab}`).classList.remove('hidden');
+            document.querySelectorAll('nav button').forEach(b => { b.classList.remove('tab-active'); b.classList.add('text-gray-400'); });
+            const activeBtn = document.getElementById(`tab-${tab}`);
+            activeBtn.classList.add('tab-active'); activeBtn.classList.remove('text-gray-400');
+            
+            if (html5QrCode) { try { const state = html5QrCode.getState(); if (state === 2 || state === 3) await html5QrCode.stop(); } catch(e){} }
+            if (html5QrCodeDhuha) { try { const state = html5QrCodeDhuha.getState(); if (state === 2 || state === 3) await html5QrCodeDhuha.stop(); } catch(e){} }
+            
+            if (tab === 'scan') initScanner();
+            if (tab === 'scan-dhuha') initScannerDhuha();
+        }
+
+        // --- SCANNER LOGIC (FAST SCAN) ---
+        function initScanner() {
+            if (!html5QrCode) html5QrCode = new Html5Qrcode("reader");
+            html5QrCode.start({ facingMode: "environment" }, { fps: 30, qrbox: 220 }, (text) => {
+                const cleanedText = text.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+                if(isProcessing || lastScannedId === cleanedText) return;
+                
+                const user = allUsers.find(s => s.id === cleanedText);
+                if (user) {
+                    lastScannedId = cleanedText;
+                    markAttendance(user);
+                } else {
+                    playErrorSound();
+                    document.getElementById('scan-message').innerText = "DATA TIDAK DIKENALI!";
+                    document.getElementById('scan-message').className = "text-sm font-black text-rose-500 animate-pulse";
+                    setTimeout(() => {
+                        document.getElementById('scan-message').innerText = "Siap memindai...";
+                        document.getElementById('scan-message').className = "text-sm font-bold text-slate-400 italic";
+                    }, 2000);
+                }
+            }).catch(err => console.log(err));
+        }
+
+        function markAttendance(user) {
+            isProcessing = true;
+            const now = new Date();
+            const hours = now.getHours();
+            const minutes = now.getMinutes();
+            const timeStr = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+            let existing = attendanceData.find(a => a.studentId === user.id);
+            
+            let lateMinutes = 0;
+            
+            if (!existing) {
+                let masukStr = timeStr;
+                if (hours > 7 || (hours === 7 && minutes > 0)) {
+                    lateMinutes = (hours - 7) * 60 + minutes;
+                    masukStr = `${timeStr} (Telat ${lateMinutes}m)`;
+                }
+                
+                existing = { studentId: user.id, name: user.name, class: user.class, masuk: masukStr, pulang: '-', status: 'HADIR', lateMinutes: lateMinutes };
+                attendanceData.unshift(existing);
+            } else { existing.pulang = timeStr; }
+            
+            // Pindahkan pemanggilan suara ke atas agar lebih responsif
+            playSuccessVoice(user.name);
+            
+            updateRecentLogs();
+            renderJadwalGuru();
+            showSuccessModal(user, timeStr, existing.lateMinutes);
+            if(GOOGLE_SCRIPT_URL) syncDataToSheet(existing);
+
+            setTimeout(() => {
+                closeModal();
+                isProcessing = false;
+                lastScannedId = "";
+            }, 2000);
+        }
+
+        function updateRecentLogs() {
+            const container = document.getElementById('recent-logs');
+            document.getElementById('log-count').innerText = `${attendanceData.length} TOTAL`;
+            container.innerHTML = attendanceData.slice(0, 5).map(a => {
+                let masukHTML = a.masuk;
+                if (masukHTML && masukHTML.includes('(Telat')) {
+                    const parts = masukHTML.split(' (');
+                    masukHTML = `${parts[0]} <span class="text-[9px] text-rose-500 block leading-none mt-1">(${parts[1]}</span>`;
+                }
+                return `
+                <div class="bg-slate-50 p-4 rounded-2xl flex justify-between items-center border-l-4 border-emerald-500 animate-fade-in">
+                    <div><p class="font-black text-slate-800 text-sm">${a.name}</p><p class="text-[9px] text-slate-400 font-bold uppercase">${a.class}</p></div>
+                    <div class="text-right font-black text-emerald-600 text-xs">M: ${masukHTML}</div>
+                </div>
+                `;
+            }).join('');
+        }
+
+        // --- SCANNER DHUHA LOGIC ---
+        function initScannerDhuha() {
+            if (!html5QrCodeDhuha) html5QrCodeDhuha = new Html5Qrcode("reader-dhuha");
+            html5QrCodeDhuha.start({ facingMode: "environment" }, { fps: 30, qrbox: 220 }, (text) => {
+                const cleanedText = text.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+                if(isProcessingDhuha || lastScannedId === cleanedText) return;
+                
+                const user = allUsers.find(s => s.id === cleanedText);
+                if (user) {
+                    if (user.type !== 'SISWA') {
+                        playErrorSound();
+                        showScanErrorDhuha("HANYA UNTUK SISWA!");
+                        return;
+                    }
+                    lastScannedId = cleanedText;
+                    markDhuha(user);
+                } else {
+                    playErrorSound();
+                    showScanErrorDhuha("DATA TIDAK DIKENALI!");
+                }
+            }).catch(err => console.log(err));
+        }
+
+        function showScanErrorDhuha(msg) {
+            document.getElementById('scan-message-dhuha').innerText = msg;
+            document.getElementById('scan-message-dhuha').className = "text-sm font-black text-rose-500 animate-pulse";
+            setTimeout(() => {
+                document.getElementById('scan-message-dhuha').innerText = "Siap memindai Dhuha...";
+                document.getElementById('scan-message-dhuha').className = "text-sm font-bold text-slate-400 italic";
+            }, 2000);
+        }
+
+        function markDhuha(user) {
+            isProcessingDhuha = true;
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+            
+            let existing = dhuhaData.find(a => a.studentId === user.id);
+            
+            if (!existing) {
+                existing = { studentId: user.id, name: user.name, class: user.class, waktu: timeStr, status: 'SUDAH' };
+                dhuhaData.unshift(existing);
+                if(GOOGLE_SCRIPT_URL) syncDhuhaToSheet(existing);
+            }
+            
+            // Pindahkan pemanggilan suara ke atas agar lebih responsif
+            playSuccessVoice(user.name);
+            
+            updateRecentLogsDhuha();
+            showSuccessModal(user, timeStr, 0, "BERHASIL SHOLAT DHUHA");
+
+            setTimeout(() => {
+                closeModal();
+                isProcessingDhuha = false;
+                lastScannedId = "";
+            }, 2000);
+        }
+
+        function updateRecentLogsDhuha() {
+            const container = document.getElementById('recent-logs-dhuha');
+            document.getElementById('log-count-dhuha').innerText = `${dhuhaData.length} TOTAL`;
+            container.innerHTML = dhuhaData.slice(0, 5).map(a => `
+                <div class="bg-slate-50 p-4 rounded-2xl flex justify-between items-center border-l-4 border-cyan-500 animate-fade-in">
+                    <div><p class="font-black text-slate-800 text-sm">${a.name}</p><p class="text-[9px] text-slate-400 font-bold uppercase">${a.class}</p></div>
+                    <div class="text-right font-black text-cyan-600 text-xs">W: ${a.waktu}</div>
+                </div>
+            `).join('');
+        }
+
+        // Format Utilities
+        function getFileDate() { 
+            const d = new Date();
+            return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
+        }
+        function formatYMDtoDMY(ymd) {
+            if(!ymd) return '';
+            const [y, m, d] = ymd.split('-');
+            return `${d}-${m}-${y}`;
+        }
+        function parseDMYtoDate(dmy) {
+            if(!dmy) return new Date(0);
+            const [d, m, y] = dmy.split('-');
+            return new Date(y, m-1, d);
+        }
+
+        // --- AUTH LOGIC ---
+        function openLoginModal() { document.getElementById('modal-login').classList.replace('hidden', 'flex'); }
+        function closeLoginModal() { document.getElementById('modal-login').classList.replace('flex', 'hidden'); }
+        
+        function handleLogin() {
+            const user = document.getElementById('login-user').value;
+            const pass = document.getElementById('login-pass').value;
+            if (adminAccounts[user] && adminAccounts[user] === pass) {
+                isAdmin = true;
+                document.getElementById('admin-status').classList.remove('hidden');
+                document.getElementById('btn-login-modal').classList.add('hidden');
+                document.getElementById('btn-logout').classList.remove('hidden');
+                document.getElementById('admin-header').classList.remove('hidden');
+                
+                // Menampilkan Tab Bendahara
+                document.getElementById('tab-bendahara').classList.remove('hidden');
+
+                closeLoginModal();
+                if(!document.getElementById('preview-container').classList.contains('hidden')) generatePreview();
+            } else { alert("Username atau Password Salah!"); }
+        }
+
+        function handleLogout() {
+            isAdmin = false;
+            document.getElementById('admin-status').classList.add('hidden');
+            document.getElementById('btn-login-modal').classList.remove('hidden');
+            document.getElementById('btn-logout').classList.add('hidden');
+            document.getElementById('admin-header').classList.add('hidden');
+            
+            // Sembunyikan Tab Bendahara
+            document.getElementById('tab-bendahara').classList.add('hidden');
+            
+            // Pindahkan tampilan jika user logout sedang berada di tab Bendahara
+            if (!document.getElementById('section-bendahara').classList.contains('hidden')) {
+                switchTab('scan');
+            }
+
+            generatePreview();
+        }
+
+        // --- EDIT LOGIC (ADMIN ONLY) ---
+        function editEntry(id) {
+            const student = allUsers.find(u => u.id === id);
+            const log = attendanceData.find(a => a.studentId === id);
+            document.getElementById('edit-student-id').value = id;
+            document.getElementById('edit-student-name').innerText = student.name;
+            document.getElementById('edit-status').value = log ? log.status : "ALFA";
+            document.getElementById('edit-masuk').value = log ? log.masuk : "-";
+            document.getElementById('edit-pulang').value = log ? log.pulang : "-";
+            document.getElementById('modal-edit').classList.replace('hidden', 'flex');
+        }
+
+        function closeEditModal() { document.getElementById('modal-edit').classList.replace('flex', 'hidden'); }
+
+        // Fungsi Helper untuk menentukan status presensi harian berdasarkan jadwal khusus Guru
+        function getDailyStatus(user, log) {
+            let status = log ? log.status : 'ALFA';
+            
+            if (user.class === "GURU") {
+                const currentDayName = ['minggu', 'senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'][new Date().getDay()];
+                const teacherInfo = teacherSchedules.find(t => t.name.toLowerCase() === user.name.toLowerCase());
+                let isScheduled = false;
+                if (teacherInfo) {
+                    const hariWajib = teacherInfo.hari.toLowerCase().split(',').map(h => h.trim());
+                    if (hariWajib.includes(currentDayName)) {
+                        isScheduled = true;
+                    }
+                }
+
+                // Jika hari ini bukan jadwal wajibnya, ubah status menjadi TIDAK TERJADWAL
+                if (!isScheduled) {
+                    status = 'TIDAK TERJADWAL';
+                }
+            }
+            return status;
+        }
+
+        function saveEdit() {
+            const id = document.getElementById('edit-student-id').value;
+            const status = document.getElementById('edit-status').value;
+            const masuk = document.getElementById('edit-masuk').value;
+            const pulang = document.getElementById('edit-pulang').value;
+            const student = allUsers.find(u => u.id === id);
+            let logIndex = attendanceData.findIndex(a => a.studentId === id);
+            if (logIndex !== -1) {
+                attendanceData[logIndex].status = status;
+                attendanceData[logIndex].masuk = masuk;
+                attendanceData[logIndex].pulang = pulang;
+            } else {
+                attendanceData.push({ studentId: id, name: student.name, class: student.class, masuk: masuk, pulang: pulang, status: status });
+            }
+            closeEditModal();
+            generatePreview();
+            updateRecentLogs();
+            renderJadwalGuru();
+        }
+
+        // --- UI RENDER PRESENSI REGULER ---
+        function generatePreview() {
+            const cls = document.getElementById('export-class').value;
+            document.getElementById('report-class-name').innerText = cls;
+            document.getElementById('report-date').innerText = getFileDate();
+            const tbody = document.getElementById('report-body');
+            const filteredUsers = allUsers.filter(s => s.class === cls);
+            
+            tbody.innerHTML = filteredUsers.map((s, idx) => {
+                const log = attendanceData.find(a => a.studentId === s.id);
+                const status = getDailyStatus(s, log);
+                
+                let statusColor = "text-slate-400";
+                let statusBadge = "";
+                
+                if(status === "HADIR" || status === "IZIN DINAS") statusColor = "text-emerald-600";
+                else if(status === "SAKIT") statusColor = "text-amber-600";
+                else if(status === "IZIN") statusColor = "text-blue-600";
+                else if(status === "ALFA" || status === "IZIN PRIBADI") statusColor = "text-rose-600";
+                else if(status === "TIDAK TERJADWAL") {
+                    statusColor = "text-slate-500 bg-slate-100 px-2 py-1 rounded-md border border-slate-200";
+                    statusBadge = "inline-block"; // Agar membentuk badge (kotak abu-abu)
+                }
+                
+                let masukDisplay = log?.masuk || '-';
+                let pulangDisplay = log?.pulang || '-';
+                
+                if (masukDisplay.includes('(Telat')) {
+                    const parts = masukDisplay.split(' (');
+                    masukDisplay = `${parts[0]} <span class="text-[10px] text-rose-500 font-black whitespace-nowrap block">(${parts[1]}</span>`;
+                }
+
+                return `
+                <tr class="border-b border-slate-50">
+                    <td class="p-4 text-center text-[10px] text-slate-300 font-bold">${idx+1}</td>
+                    <td class="p-4"><p class="font-bold uppercase text-xs text-slate-700">${s.name}</p></td>
+                    <td class="p-4 text-center font-medium">${masukDisplay}</td>
+                    <td class="p-4 text-center font-medium">${pulangDisplay}</td>
+                    <td class="p-4 text-center uppercase font-black text-[10px] ${statusBadge ? '' : statusColor}">
+                        ${statusBadge ? `<span class="${statusColor}">${status}</span>` : status}
+                    </td>
+                    ${isAdmin ? `<td class="p-4 text-center"><button onclick="editEntry('${s.id}')" class="bg-slate-900 text-white p-2 rounded-lg text-[10px] uppercase font-black"><i class="fas fa-edit"></i></button></td>` : ''}
+                </tr>`;
+            }).join('');
+            document.getElementById('preview-container').classList.remove('hidden');
+        }
+
+        // --- REKAP DHUHA (LOKAL & CLOUD) ---
+        function toggleDhuhaInputs() {
+            const period = document.getElementById('dhuha-periode').value;
+            document.getElementById('dhuha-input-harian').classList.add('hidden');
+            document.getElementById('dhuha-input-mingguan').classList.add('hidden');
+            document.getElementById('dhuha-input-bulanan').classList.add('hidden');
+            
+            if (period === 'harian') document.getElementById('dhuha-input-harian').classList.remove('hidden');
+            if (period === 'mingguan') document.getElementById('dhuha-input-mingguan').classList.remove('hidden');
+            if (period === 'bulanan') document.getElementById('dhuha-input-bulanan').classList.remove('hidden');
+        }
+
+        async function handleGenerateDhuhaPreview() {
+            const period = document.getElementById('dhuha-periode').value;
+            const btn = document.getElementById('btn-tampilkan-dhuha');
+            const originalBtnHTML = btn.innerHTML;
+
+            if (period === 'lokal') {
+                renderDhuhaTable();
+                return;
+            }
+
+            if(!GOOGLE_SCRIPT_URL) {
+                alert("URL Google Script belum diatur!");
+                return;
+            }
+            
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> MENGAMBIL DATA CLOUD...';
+            
+            try {
+                const response = await fetch(GOOGLE_SCRIPT_URL + "?action=get_dhuha_data");
+                let result;
+                try {
+                    result = await response.json();
+                } catch(e) {
+                    throw new Error("Respon bukan JSON valid.");
+                }
+
+                if (result.status === "success" && result.data) {
+                    globalFetchedDhuhaData = result.data;
+                    renderDhuhaTable();
+                } else {
+                    alert("Gagal mengambil data Dhuha atau Sheet masih kosong.");
+                }
+            } catch (err) {
+                console.error(err);
+                alert("Gagal terhubung ke Google Sheets. Pastikan Apps Script memiliki fungsi get_dhuha_data.");
+            } finally {
+                btn.innerHTML = originalBtnHTML;
+            }
+        }
+
+        function processDhuhaDataForClass(cls) {
+            const period = document.getElementById('dhuha-periode').value;
+            const students = allUsers.filter(s => s.class === cls && s.type === 'SISWA');
+            
+            if (period === 'lokal') {
+                return students.map(s => {
+                    const log = dhuhaData.find(a => a.studentId === s.id);
+                    return { name: s.name, waktu: log ? log.waktu : '-', status: log ? 'SUDAH' : 'BELUM', total: log ? 1 : 0 };
+                });
+            }
+            
+            let relevantRecords = globalFetchedDhuhaData;
+            
+            if (period === 'harian') {
+                const dateTarget = formatYMDtoDMY(document.getElementById('dhuha-date-harian').value);
+                if(dateTarget) relevantRecords = relevantRecords.filter(r => r.tanggal === dateTarget);
+            } else if (period === 'mingguan') {
+                const startStr = document.getElementById('dhuha-date-start').value;
+                const endStr = document.getElementById('dhuha-date-end').value;
+                if(startStr && endStr) {
+                    const startDate = new Date(startStr).setHours(0,0,0,0);
+                    const endDate = new Date(endStr).setHours(23,59,59,999);
+                    relevantRecords = relevantRecords.filter(r => {
+                        const d = parseDMYtoDate(r.tanggal).getTime();
+                        return d >= startDate && d <= endDate;
+                    });
+                }
+            } else if (period === 'bulanan') {
+                const m = document.getElementById('dhuha-month-select').value;
+                const y = document.getElementById('dhuha-year-select').value;
+                const target = `${m}-${y}`; 
+                relevantRecords = relevantRecords.filter(r => r.tanggal && r.tanggal.includes(target));
+            }
+
+            return students.map(s => {
+                const userLogs = relevantRecords.filter(r => 
+                    (r.id && r.id.toString() === s.id.toString()) || 
+                    (r.nama && r.nama.toLowerCase() === s.name.toLowerCase())
+                );
+
+                if (period === 'lokal' || period === 'harian') {
+                    return {
+                        name: s.name,
+                        waktu: userLogs.length > 0 ? (userLogs[0].waktu || '-') : '-',
+                        status: userLogs.length > 0 ? 'SUDAH' : 'BELUM',
+                        total: userLogs.length
+                    };
+                } else {
+                    return {
+                        name: s.name,
+                        waktu: '-',
+                        status: '-',
+                        total: userLogs.length
+                    };
+                }
+            });
+        }
+
+        function renderDhuhaTable() {
+            const cls = document.getElementById('export-class-dhuha').value;
+            const period = document.getElementById('dhuha-periode').value;
+            
+            document.getElementById('report-class-name-dhuha').innerText = cls;
+            
+            let dateText = "Log Hari Ini";
+            if (period === 'lokal') dateText = "Log Hari Ini";
+            if (period === 'harian') dateText = "Tgl: " + formatYMDtoDMY(document.getElementById('dhuha-date-harian').value);
+            if (period === 'mingguan') dateText = "Periode: " + formatYMDtoDMY(document.getElementById('dhuha-date-start').value) + " s/d " + formatYMDtoDMY(document.getElementById('dhuha-date-end').value);
+            if (period === 'bulanan') dateText = "Bulan: " + document.getElementById('dhuha-month-select').options[document.getElementById('dhuha-month-select').selectedIndex].text + " " + document.getElementById('dhuha-year-select').value;
+            document.getElementById('report-date-dhuha').innerText = dateText;
+
+            const thead = document.getElementById('dhuha-thead');
+            if (period === 'lokal' || period === 'harian') {
+                thead.innerHTML = `
+                    <tr class="text-slate-400 text-[10px] uppercase tracking-widest border-b-2 border-slate-50">
+                        <th class="p-4 text-center w-12">No</th>
+                        <th class="p-4 text-left">Nama</th>
+                        <th class="p-4 text-center">Waktu</th>
+                        <th class="p-4 text-center">Status</th>
+                    </tr>
+                `;
+            } else {
+                thead.innerHTML = `
+                    <tr class="text-slate-400 text-[10px] uppercase tracking-widest border-b-2 border-slate-50">
+                        <th class="p-4 text-center w-12">No</th>
+                        <th class="p-4 text-left">Nama</th>
+                        <th class="p-4 text-center bg-cyan-50 text-cyan-700 rounded-t-xl">Total Sholat Dhuha</th>
+                    </tr>
+                `;
+            }
+
+            const processedData = processDhuhaDataForClass(cls);
+            const tbody = document.getElementById('report-body-dhuha');
+            
+            tbody.innerHTML = processedData.map((d, idx) => {
+                if (period === 'lokal' || period === 'harian') {
+                    let statusColor = d.status === 'SUDAH' ? "text-cyan-600" : "text-rose-600";
+                    return `
+                    <tr class="border-b border-slate-50">
+                        <td class="p-4 text-center text-[10px] text-slate-300 font-bold">${idx+1}</td>
+                        <td class="p-4"><p class="font-bold uppercase text-xs text-slate-700">${d.name}</p></td>
+                        <td class="p-4 text-center font-medium">${d.waktu}</td>
+                        <td class="p-4 text-center uppercase font-black text-[10px] ${statusColor}">${d.status}</td>
+                    </tr>`;
+                } else {
+                    return `
+                    <tr class="border-b border-slate-50">
+                        <td class="p-4 text-center text-[10px] text-slate-300 font-bold">${idx+1}</td>
+                        <td class="p-4"><p class="font-bold uppercase text-xs text-slate-700">${d.name}</p></td>
+                        <td class="p-4 text-center font-black text-lg text-cyan-600">${d.total}</td>
+                    </tr>`;
+                }
+            }).join('');
+            
+            document.getElementById('preview-container-dhuha').classList.remove('hidden');
+        }
+
+        // --- GOOGLE SHEETS SYNC ---
+        function syncDataToSheet(data) {
+            const payload = { action: "append_row", sheetName: getFileDate(), tanggal: getFileDate(), id: data.studentId, nama: data.name, kelas: data.class, masuk: data.masuk, pulang: data.pulang, status: data.status };
+            fetch(GOOGLE_SCRIPT_URL, { 
+                method: 'POST', 
+                mode: 'no-cors', 
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' }, 
+                body: JSON.stringify(payload) 
+            }).catch(e => console.log("Gagal auto-sync:", e));
+        }
+
+        function syncDhuhaToSheet(data) {
+            const payload = { 
+                action: "append_row_dhuha", 
+                sheetName: "Dhuha " + getFileDate(), 
+                tanggal: getFileDate(), 
+                id: data.studentId, 
+                nama: data.name, 
+                kelas: data.class, 
+                waktu: data.waktu, 
+                status: data.status 
+            };
+            fetch(GOOGLE_SCRIPT_URL, { 
+                method: 'POST', 
+                mode: 'no-cors', 
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' }, 
+                body: JSON.stringify(payload) 
+            }).catch(e => console.log("Gagal auto-sync dhuha:", e));
+        }
+
+        function syncAllToSheet() {
+            if (attendanceData.length === 0) {
+                alert("Belum ada data presensi hari ini untuk disinkronkan!");
+                return;
+            }
+            const btn = document.getElementById('btn-sync');
+            if(!GOOGLE_SCRIPT_URL) {
+                alert("URL Google Script belum diatur!");
+                return;
+            }
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> PROSES MENGIRIM...';
+            const payload = { action: "sync_all", sheetName: getFileDate(), tanggal: getFileDate(), data: attendanceData };
+            
+            fetch(GOOGLE_SCRIPT_URL, { 
+                method: 'POST', 
+                mode: 'no-cors', 
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' }, 
+                body: JSON.stringify(payload) 
+            })
+            .then(() => { 
+                btn.innerHTML = '<i class="fas fa-check"></i> BERHASIL SINKRON'; 
+                setTimeout(() => btn.innerHTML = '<i class="fas fa-cloud-upload-alt"></i> SINKRON SEMUA KE GOOGLE SHEETS', 3000); 
+            })
+            .catch((e) => { 
+                console.error("Error Sync:", e);
+                btn.innerHTML = '<i class="fas fa-times"></i> GAGAL SINKRON'; 
+                setTimeout(() => btn.innerHTML = '<i class="fas fa-cloud-upload-alt"></i> SINKRON SEMUA KE GOOGLE SHEETS', 3000); 
+            });
+        }
+
+        async function fetchDailyFromGoogleSheets() {
+            if(!GOOGLE_SCRIPT_URL) {
+                alert("URL Google Script belum diatur!");
+                return;
+            }
+            const btn = document.getElementById('btn-sync-daily');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> MENARIK DATA HARI INI...';
+            
+            try {
+                const dateStr = getFileDate();
+                const response = await fetch(`${GOOGLE_SCRIPT_URL}?action=get_daily_data&date=${dateStr}`);
+                
+                let result;
+                try {
+                    result = await response.json();
+                } catch (parseError) {
+                    console.error("Gagal memproses respon:", parseError);
+                    alert("Gagal membaca data. Pastikan Google Apps Script Anda sudah diperbarui untuk mendukung penarikan data harian.");
+                    btn.innerHTML = originalText;
+                    return;
+                }
+                
+                if (result.status === "success" && result.data) {
+                    result.data.forEach(row => {
+                        const name = row.nama || row.Nama || row.name; 
+                        const status = row.status || row.Status || 'ALFA';
+                        const masuk = row.masuk || row.Masuk || '-';
+                        const pulang = row.pulang || row.Pulang || '-';
+
+                        const matchedUser = allUsers.find(u => u.name.toLowerCase() === (name || "").toLowerCase());
+                        
+                        if (matchedUser) {
+                            let existingIndex = attendanceData.findIndex(a => a.studentId === matchedUser.id);
+                            if (existingIndex !== -1) {
+                                attendanceData[existingIndex].masuk = masuk;
+                                attendanceData[existingIndex].pulang = pulang;
+                                attendanceData[existingIndex].status = status;
+                            } else {
+                                attendanceData.push({
+                                    studentId: matchedUser.id,
+                                    name: matchedUser.name,
+                                    class: matchedUser.class,
+                                    masuk: masuk,
+                                    pulang: pulang,
+                                    status: status
+                                });
+                            }
+                        }
+                    });
+                    
+                    updateRecentLogs();
+                    renderJadwalGuru();
+                    
+                    if(!document.getElementById('preview-container').classList.contains('hidden')){
+                        generatePreview();
+                    }
+                    
+                    alert(`Berhasil menarik data presensi tanggal ${dateStr} dari Google Sheets.`);
+                } else {
+                    alert(`Tidak ada data di Google Sheets untuk tanggal ${dateStr}.`);
+                }
+            } catch (error) {
+                console.error("Error Fetching Daily Data:", error);
+                alert("Gagal terhubung ke Google Sheets.");
+            } finally {
+                btn.innerHTML = originalText;
+            }
+        }
+
+        // --- EXPORT ---
+        function downloadReportJPG() {
+            const cls = document.getElementById('export-class').value;
+            const dateStr = getFileDate();
+            const btn = event.currentTarget;
+            const originalHTML = btn.innerHTML;
+            
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> MEMPROSES...';
+            
+            // Jeda kecil agar UI sempat memuat animasi loading sebelum html2canvas bekerja (yang akan membekukan frame sementara)
+            setTimeout(() => {
+                downloadJPG('report-printable', `Rekap_${cls.replace(/\s+/g, '_')}_${dateStr}`);
+                btn.innerHTML = originalHTML;
+            }, 100);
+        }
+
+        function downloadFullReportPDF() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            const dateStr = getFileDate();
+            allClasses.forEach((cls, i) => {
+                if (i > 0) doc.addPage();
+                doc.setFontSize(16); doc.text(`REKAP PRESENSI - ${cls}`, 105, 20, { align: 'center' });
+                const students = allUsers.filter(u => u.class === cls);
+                const tableRows = students.map((s, idx) => {
+                    const log = attendanceData.find(a => a.studentId === s.id);
+                    const status = getDailyStatus(s, log);
+                    return [idx + 1, s.name, log?.masuk || '-', log?.pulang || '-', status];
+                });
+                doc.autoTable({ startY: 35, head: [['No', 'Nama', 'Masuk', 'Pulang', 'Status']], body: tableRows, theme: 'grid', headStyles: { fillColor: [5, 150, 105] } });
+            });
+            doc.save(`Rekap_Masal_${dateStr}.pdf`);
+        }
+
+        function downloadFullReportExcel() {
+            const wb = XLSX.utils.book_new();
+            const dateStr = getFileDate();
+            allClasses.forEach(cls => {
+                const students = allUsers.filter(u => u.class === cls);
+                const data = students.map((s, idx) => {
+                    const log = attendanceData.find(a => a.studentId === s.id);
+                    const status = getDailyStatus(s, log);
+                    return { 'No': idx + 1, 'Nama': s.name, 'Masuk': log?.masuk || '-', 'Pulang': log?.pulang || '-', 'Status': status };
+                });
+                const ws = XLSX.utils.json_to_sheet(data);
+                XLSX.utils.book_append_sheet(wb, ws, cls);
+            });
+            XLSX.writeFile(wb, `Rekap_Subulussalam_${dateStr}.xlsx`);
+        }
+
+        function downloadDhuhaPDF() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            const dateStr = getFileDate();
+            const studentClasses = ["SMP 7", "SMP 8", "SMP 9", "MA 10", "MA 11", "MA 12"];
+            const period = document.getElementById('dhuha-periode').value;
+
+            studentClasses.forEach((cls, i) => {
+                if (i > 0) doc.addPage();
+                doc.setFontSize(16); doc.text(`REKAP DHUHA - ${cls}`, 105, 20, { align: 'center' });
+                
+                const processedData = processDhuhaDataForClass(cls);
+                let tableRows = [];
+                let headers = [];
+
+                if (period === 'lokal' || period === 'harian') {
+                    headers = [['No', 'Nama', 'Waktu', 'Status']];
+                    tableRows = processedData.map((d, idx) => [idx + 1, d.name, d.waktu, d.status]);
+                } else {
+                    headers = [['No', 'Nama', 'Total Sholat Dhuha']];
+                    tableRows = processedData.map((d, idx) => [idx + 1, d.name, d.total]);
+                }
+
+                doc.autoTable({ 
+                    startY: 35, 
+                    head: headers, 
+                    body: tableRows, 
+                    theme: 'grid', 
+                    headStyles: { fillColor: [6, 182, 212] },
+                    margin: { bottom: 20 },
+                    didDrawPage: function (data) {
+                        doc.setFontSize(9);
+                        doc.setFont('helvetica', 'italic');
+                        const pageSize = doc.internal.pageSize;
+                        const pageHeight = pageSize.height ? pageSize.height : pageSize.getHeight();
+                        doc.text('Presensi Subulussalam created by: Bayu Sasmita Aji, S.Pd., M.Pd.', data.settings.margin.left, pageHeight - 10);
+                    }
+                });
+            });
+            
+            let filename = `Rekap_Dhuha_${dateStr}.pdf`;
+            if (period === 'mingguan') filename = `Rekap_Dhuha_Mingguan.pdf`;
+            if (period === 'bulanan') filename = `Rekap_Dhuha_Bulanan.pdf`;
+            doc.save(filename);
+        }
+
+        function downloadDhuhaExcel() {
+            const wb = XLSX.utils.book_new();
+            const dateStr = getFileDate();
+            const studentClasses = ["SMP 7", "SMP 8", "SMP 9", "MA 10", "MA 11", "MA 12"];
+            const period = document.getElementById('dhuha-periode').value;
+
+            studentClasses.forEach(cls => {
+                const processedData = processDhuhaDataForClass(cls);
+                const data = processedData.map((d, idx) => {
+                    if (period === 'lokal' || period === 'harian') {
+                        return { 'No': idx + 1, 'Nama': d.name, 'Waktu': d.waktu, 'Status': d.status };
+                    } else {
+                        return { 'No': idx + 1, 'Nama': d.name, 'Total Sholat Dhuha': d.total };
+                    }
+                });
+                
+                data.push({});
+                data.push({ 'No': 'Presensi Subulussalam created by: Bayu Sasmita Aji, S.Pd., M.Pd.' });
+
+                const ws = XLSX.utils.json_to_sheet(data);
+                XLSX.utils.book_append_sheet(wb, ws, cls);
+            });
+            
+            let filename = `Rekap_Dhuha_Subulussalam_${dateStr}.xlsx`;
+            if (period === 'mingguan') filename = `Rekap_Dhuha_Mingguan_Subulussalam.xlsx`;
+            if (period === 'bulanan') filename = `Rekap_Dhuha_Bulanan_Subulussalam.xlsx`;
+            XLSX.writeFile(wb, filename);
+        }
+
+        // --- BULANAN REGULER ---
+        function downloadSampleExcel() {
+            const wb = XLSX.utils.book_new();
+            const sampleData = [
+                { 'No': 1, 'Nama': 'NAMA SISWA ATAU GURU 1', 'Masuk': '07:00', 'Pulang': '13:00', 'Status': 'HADIR' },
+                { 'No': 2, 'Nama': 'NAMA SISWA ATAU GURU 2', 'Masuk': '-', 'Pulang': '-', 'Status': 'SAKIT' },
+                { 'No': 3, 'Nama': 'NAMA SISWA ATAU GURU 3', 'Masuk': '-', 'Pulang': '-', 'Status': 'IZIN' },
+                { 'No': 4, 'Nama': 'NAMA SISWA ATAU GURU 4', 'Masuk': '-', 'Pulang': '-', 'Status': 'ALFA' }
+            ];
+            const ws = XLSX.utils.json_to_sheet(sampleData);
+            XLSX.utils.book_append_sheet(wb, ws, "Contoh Data");
+            XLSX.writeFile(wb, "Contoh_Format_Rekap_Harian.xlsx");
+        }
+
+        function handleMonthlyUpload(input) {
+            monthlyFiles = Array.from(input.files);
+            if (monthlyFiles.length > 0) {
+                document.getElementById('upload-status').classList.remove('hidden');
+                document.getElementById('file-count-text').innerText = `${monthlyFiles.length} file draf terpilih`;
+                
+                const draftList = document.getElementById('draft-file-list');
+                draftList.innerHTML = monthlyFiles.map(file => `
+                    <div class="flex items-center justify-between bg-white p-3 rounded-xl border border-slate-100 shadow-sm">
+                        <span class="text-xs font-bold text-slate-700 truncate mr-2 flex items-center">
+                            <i class="fas fa-file-excel text-emerald-500 mr-2 text-lg"></i> ${file.name}
+                        </span>
+                        <span class="text-[10px] text-slate-400 font-black bg-slate-50 px-2 py-1 rounded-lg">${(file.size / 1024).toFixed(1)} KB</span>
+                    </div>
+                `).join('');
+            } else {
+                document.getElementById('upload-status').classList.add('hidden');
+            }
+        }
+        
+        function extractLateMinutes(masukStr) {
+            if (!masukStr) return 0;
+            const match = String(masukStr).match(/\(Telat (\d+)m\)/i);
+            return match ? parseInt(match[1]) : 0;
+        }
+
+        async function processMonthlyData() {
+            if (monthlyFiles.length === 0) return;
+            aggregatedMonthlyData = {};
+            allUsers.forEach(u => { aggregatedMonthlyData[u.name] = { name: u.name, class: u.class, HADIR: 0, SAKIT: 0, IZIN: 0, ALFA: 0, lateMinutes: 0 }; });
+            
+            const bulan = parseInt(document.getElementById('rekap-bulan').value);
+            const tahun = parseInt(document.getElementById('rekap-tahun').value);
+            const jsDayMap = ['minggu', 'senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];
+
+            for (const file of monthlyFiles) {
+                const data = await readFile(file);
+                Object.values(data).forEach(sheetData => {
+                    sheetData.forEach(row => {
+                        const name = row['Nama'];
+                        const status = row['Status'] || 'ALFA';
+                        const masuk = row['Masuk'] || row['masuk'] || '';
+                        const late = extractLateMinutes(masuk);
+                        const tanggalStr = row['Tanggal'] || row['tanggal'] || ''; // Asumsi format sheet draft punya kolom tanggal
+                        
+                        const matchedUser = allUsers.find(u => u.name.toLowerCase() === (name || "").toLowerCase());
+
+                        if (matchedUser && aggregatedMonthlyData[matchedUser.name]) {
+                            let normalizedStatus = status.toUpperCase().trim();
+                            if (normalizedStatus === 'IZIN DINAS') normalizedStatus = 'HADIR';
+                            if (normalizedStatus === 'IZIN PRIBADI') normalizedStatus = 'ALFA';
+                            
+                            let isCounted = true;
+                            
+                            // Logika filter kehadiran guru berdasarkan jadwal efektif
+                            if (matchedUser.class === "GURU") {
+                                const teacherInfo = teacherSchedules.find(t => t.name.toLowerCase() === matchedUser.name.toLowerCase());
+                                if (teacherInfo) {
+                                    // Ekstrak hari dari tanggal jika ada, jika tidak, kita asumsikan ini hanya menghitung total
+                                    // Namun, karena data Excel draf mungkin tidak mencantumkan tanggal per baris yang akurat untuk Day of Week,
+                                    // akan lebih akurat jika memproses dari data Cloud yang memiliki format tanggal yang pasti.
+                                    // Untuk Draf Excel, jika format tanggal tidak standar, perhitungan presisi hari mungkin sulit.
+                                    // Kita akan terapkan pemfilteran ketat di fetchMonthlyFromGoogleSheets.
+                                    // Di sini kita biarkan masuk, dengan catatan disarankan pakai Cloud.
+                                }
+                            }
+
+                            if (isCounted) {
+                                if (aggregatedMonthlyData[matchedUser.name][normalizedStatus] !== undefined) {
+                                    aggregatedMonthlyData[matchedUser.name][normalizedStatus]++;
+                                } else {
+                                    aggregatedMonthlyData[matchedUser.name]['ALFA']++;
+                                }
+                                aggregatedMonthlyData[matchedUser.name].lateMinutes += late;
+                            }
+                        }
+                    });
+                });
+            }
+            kalkulasiAlfaOtomatis(bulan, tahun);
+            renderMonthlyTable();
+        }
+        function readFile(file) { return new Promise((resolve) => { const reader = new FileReader(); reader.onload = (e) => { const data = new Uint8Array(e.target.result); const workbook = XLSX.read(data, { type: 'array' }); const result = {}; workbook.SheetNames.forEach(sheetName => { result[sheetName] = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName]); }); resolve(result); }; reader.readAsArrayBuffer(file); }); }
+        
+        function kalkulasiAlfaOtomatis(bulan, tahun) {
+            const jsDayMap = ['minggu', 'senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];
+            const daysCount = { 'minggu': 0, 'senin': 0, 'selasa': 0, 'rabu': 0, 'kamis': 0, 'jumat': 0, 'sabtu': 0 };
+            const dateObj = new Date(tahun, bulan, 1);
+            let totalHariEfektifSiswa = 0;
+            
+            while(dateObj.getMonth() === bulan) {
+                const dayName = jsDayMap[dateObj.getDay()];
+                daysCount[dayName]++;
+                if(dateObj.getDay() !== 5) { // 5 adalah hari Jumat (libur siswa)
+                    totalHariEfektifSiswa++;
+                }
+                dateObj.setDate(dateObj.getDate() + 1);
+            }
+
+            Object.values(aggregatedMonthlyData).forEach(d => {
+                let totalEfektif = 0;
+                if (d.class === "GURU") {
+                    const teacherInfo = teacherSchedules.find(t => t.name.toLowerCase() === d.name.toLowerCase());
+                    if (teacherInfo) {
+                        const hariWajib = teacherInfo.hari.toLowerCase().split(',').map(h => h.trim()).filter(h => h && h !== '-');
+                        hariWajib.forEach(h => {
+                            if (daysCount[h]) totalEfektif += daysCount[h];
+                        });
+                    }
+                } else {
+                    totalEfektif = totalHariEfektifSiswa;
+                }
+
+                if (totalEfektif > 0) {
+                    let totalHadirDanIzin = d.HADIR + d.SAKIT + d.IZIN;
+                    let sisaAlfa = totalEfektif - totalHadirDanIzin;
+                    d.ALFA = sisaAlfa > 0 ? sisaAlfa : 0;
+                }
+            });
+        }
+
+        function calculatePercentageWithEfektif(d) {
+            let pembagi = d.HADIR + d.SAKIT + d.IZIN + d.ALFA; 
+            
+            const bulan = parseInt(document.getElementById('rekap-bulan').value);
+            const tahun = parseInt(document.getElementById('rekap-tahun').value);
+            
+            if (d.class === "GURU") {
+                const teacher = teacherSchedules.find(t => t.name === d.name);
+                
+                if (teacher) {
+                    const daysCount = { 'minggu': 0, 'senin': 0, 'selasa': 0, 'rabu': 0, 'kamis': 0, 'jumat': 0, 'sabtu': 0 };
+                    const jsDayMap = ['minggu', 'senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];
+                    const date = new Date(tahun, bulan, 1);
+                    
+                    while(date.getMonth() === bulan) {
+                        daysCount[jsDayMap[date.getDay()]]++;
+                        date.setDate(date.getDate() + 1);
+                    }
+                    
+                    const hariWajib = teacher.hari.toLowerCase().split(',').map(h => h.trim()).filter(h => h && h !== '-');
+                    let totalHariEfektif = 0;
+                    hariWajib.forEach(h => {
+                        if (daysCount[h]) totalHariEfektif += daysCount[h];
+                    });
+                    
+                    if (totalHariEfektif > 0) {
+                        pembagi = totalHariEfektif;
+                    }
+                }
+            } else {
+                // Untuk SISWA: Hitung total hari dalam sebulan dikurangi hari Jumat
+                let totalHariEfektifSiswa = 0;
+                const date = new Date(tahun, bulan, 1);
+                while(date.getMonth() === bulan) {
+                    if(date.getDay() !== 5) { // 5 adalah hari Jumat
+                        totalHariEfektifSiswa++;
+                    }
+                    date.setDate(date.getDate() + 1);
+                }
+                if (totalHariEfektifSiswa > 0) {
+                    pembagi = totalHariEfektifSiswa;
+                }
+            }
+            
+            let percent = pembagi > 0 ? Math.round(((d.HADIR + d.SAKIT + d.IZIN) / pembagi) * 100) : 0;
+            if (percent > 100) percent = 100;
+            return percent;
+        }
+
+        function renderMonthlyTable() {
+            const container = document.getElementById('monthly-result-container');
+            const tbody = document.getElementById('monthly-body');
+            const tipeFilter = document.getElementById('rekap-tipe').value;
+            
+            container.classList.remove('hidden');
+            
+            let dataArr = Object.values(aggregatedMonthlyData);
+            if (tipeFilter === 'guru') {
+                dataArr = dataArr.filter(d => d.class === 'GURU');
+            } else if (tipeFilter === 'siswa') {
+                dataArr = dataArr.filter(d => d.class !== 'GURU');
+            }
+
+            const sortedData = dataArr.sort((a, b) => a.class.localeCompare(b.class));
+            tbody.innerHTML = sortedData.map((d, i) => {
+                const percent = calculatePercentageWithEfektif(d);
+                const avgLate = d.HADIR > 0 ? Math.round(d.lateMinutes / d.HADIR) : 0;
+                return `
+                <tr class="border-b border-slate-50 hover:bg-slate-50 transition-colors">
+                    <td class="p-4 text-center font-bold text-slate-400 text-xs">${i+1}</td>
+                    <td class="p-4"><p class="font-black text-slate-800 text-xs uppercase">${d.name}</p></td>
+                    <td class="p-4 text-center"><span class="text-[9px] font-black bg-slate-100 px-2 py-1 rounded-md text-slate-500">${d.class}</span></td>
+                    <td class="p-4 text-center font-black text-emerald-600">${d.HADIR}</td>
+                    <td class="p-4 text-center font-black text-orange-500">${d.lateMinutes > 0 ? d.lateMinutes + 'm' : '-'}</td>
+                    <td class="p-4 text-center font-black text-orange-800">${avgLate > 0 ? avgLate + 'm' : '-'}</td>
+                    <td class="p-4 text-center font-black text-amber-600">${d.SAKIT}</td>
+                    <td class="p-4 text-center font-black text-blue-600">${d.IZIN}</td>
+                    <td class="p-4 text-center font-black text-rose-600">${d.ALFA}</td>
+                    <td class="p-4 text-center font-black text-purple-600">${percent}%</td>
+                </tr>
+            `}).join('');
+        }
+
+        function downloadMonthlyExcel() {
+            if (Object.keys(aggregatedMonthlyData).length === 0) {
+                alert("Tidak ada data untuk diekspor!");
+                return;
+            }
+            const wb = XLSX.utils.book_new();
+            const dateStr = getFileDate();
+            const tipeFilter = document.getElementById('rekap-tipe').value;
+            
+            let dataArr = Object.values(aggregatedMonthlyData);
+            if (tipeFilter === 'guru') {
+                dataArr = dataArr.filter(d => d.class === 'GURU');
+            } else if (tipeFilter === 'siswa') {
+                dataArr = dataArr.filter(d => d.class !== 'GURU');
+            }
+            
+            const sortedData = dataArr.sort((a, b) => a.class.localeCompare(b.class));
+            const exportData = sortedData.map((d, idx) => {
+                const percent = calculatePercentageWithEfektif(d);
+                const avgLate = d.HADIR > 0 ? Math.round(d.lateMinutes / d.HADIR) : 0;
+                return {
+                    'No': idx + 1,
+                    'Nama': d.name,
+                    'Kelas': d.class,
+                    'Hadir': d.HADIR,
+                    'Total Terlambat (Menit)': d.lateMinutes,
+                    'Rata-rata Terlambat/Hari (Menit)': avgLate,
+                    'Sakit': d.SAKIT,
+                    'Izin': d.IZIN,
+                    'Alfa': d.ALFA,
+                    'Persentase (%)': percent
+                };
+            });
+
+            exportData.push({}); 
+            exportData.push({ 'No': 'Presensi Subulussalam created by: Bayu Sasmita Aji, S.Pd., M.Pd.' });
+
+            const ws = XLSX.utils.json_to_sheet(exportData);
+            XLSX.utils.book_append_sheet(wb, ws, "Rekap Bulanan");
+            XLSX.writeFile(wb, `Rekap_Bulanan_Subulussalam_${dateStr}.xlsx`);
+        }
+
+        function downloadMonthlyPDF() {
+            if (Object.keys(aggregatedMonthlyData).length === 0) {
+                alert("Tidak ada data untuk diekspor!");
+                return;
+            }
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            const dateStr = getFileDate();
+            const tipeFilter = document.getElementById('rekap-tipe').value;
+            
+            let targetClasses = allClasses;
+            if (tipeFilter === 'guru') {
+                targetClasses = ['GURU'];
+            } else if (tipeFilter === 'siswa') {
+                targetClasses = allClasses.filter(c => c !== 'GURU');
+            }
+            
+            let pageAdded = false;
+
+            targetClasses.forEach((cls) => {
+                const classData = Object.values(aggregatedMonthlyData).filter(d => d.class === cls);
+                
+                if (classData.length > 0) {
+                    if (pageAdded) doc.addPage();
+                    pageAdded = true;
+
+                    doc.setFontSize(16);
+                    doc.text(`REKAP BULANAN - ${cls}`, 105, 20, { align: 'center' });
+                    
+                    const tableRows = classData.map((d, idx) => {
+                        const percent = calculatePercentageWithEfektif(d);
+                        const avgLate = d.HADIR > 0 ? Math.round(d.lateMinutes / d.HADIR) : 0;
+                        return [
+                            idx + 1, 
+                            d.name, 
+                            d.HADIR, 
+                            d.lateMinutes > 0 ? `${d.lateMinutes}m` : '-', 
+                            avgLate > 0 ? `${avgLate}m` : '-',
+                            d.SAKIT, 
+                            d.IZIN, 
+                            d.ALFA, 
+                            `${percent}%`
+                        ];
+                    });
+
+                    doc.autoTable({ 
+                        startY: 35, 
+                        head: [['No', 'Nama', 'Hadir', 'Total Telat', 'Rata-rata Telat', 'Sakit', 'Izin', 'Alfa', 'Persentase']], 
+                        body: tableRows, 
+                        theme: 'grid', 
+                        headStyles: { fillColor: [5, 150, 105] },
+                        margin: { bottom: 20 },
+                        didDrawPage: function (data) {
+                            doc.setFontSize(9);
+                            doc.setFont('helvetica', 'italic');
+                            const pageSize = doc.internal.pageSize;
+                            const pageHeight = pageSize.height ? pageSize.height : pageSize.getHeight();
+                            doc.text('Presensi Subulussalam created by: Bayu Sasmita Aji, S.Pd., M.Pd.', data.settings.margin.left, pageHeight - 10);
+                        }
+                    });
+                }
+            });
+
+            if (!pageAdded) {
+                alert("Tidak ada data yang valid untuk diekspor.");
+                return;
+            }
+
+            doc.save(`Rekap_Bulanan_Subulussalam_${dateStr}.pdf`);
+        }
+
+        async function fetchMonthlyFromGoogleSheets() {
+            if(!GOOGLE_SCRIPT_URL) {
+                alert("URL Google Script belum diatur!");
+                return;
+            }
+            const btn = document.getElementById('btn-sync-monthly');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> MENARIK DATA...';
+            
+            try {
+                const response = await fetch(GOOGLE_SCRIPT_URL + "?action=get_all_data");
+                
+                let result;
+                try {
+                    result = await response.json();
+                } catch (parseError) {
+                    console.error("Gagal memproses respon dari Google Sheets:", parseError);
+                    alert("Gagal membaca data. Pastikan Google Apps Script Anda memiliki fungsi doGet() and di-deploy dengan akses 'Anyone' (Siapa saja).");
+                    btn.innerHTML = originalText;
+                    return;
+                }
+                
+                if (result.status === "success" && result.data) {
+                    aggregatedMonthlyData = {};
+                    allUsers.forEach(u => { aggregatedMonthlyData[u.name] = { name: u.name, class: u.class, HADIR: 0, SAKIT: 0, IZIN: 0, ALFA: 0, lateMinutes: 0 }; });
+                    
+                    const jsDayMap = ['minggu', 'senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];
+                    const selectedMonth = parseInt(document.getElementById('rekap-bulan').value); // 0-11
+                    const selectedYear = parseInt(document.getElementById('rekap-tahun').value);
+
+                    result.data.forEach(row => {
+                        const name = row.nama || row.Nama || row.name; 
+                        const status = row.status || row.Status || 'ALFA';
+                        const masuk = row.masuk || row.Masuk || '';
+                        const late = extractLateMinutes(masuk);
+                        const tanggal = row.tanggal || ''; // Format DD-MM-YYYY
+                        
+                        const matchedUser = allUsers.find(u => u.name.toLowerCase() === (name || "").toLowerCase());
+                        
+                        if (matchedUser && aggregatedMonthlyData[matchedUser.name]) {
+                            let isCounted = true;
+                            
+                            // Pastikan data berada di bulan dan tahun yang dipilih
+                            if(tanggal) {
+                                const dateParts = tanggal.split('-');
+                                if(dateParts.length === 3) {
+                                    const rowDay = parseInt(dateParts[0]);
+                                    const rowMonth = parseInt(dateParts[1]) - 1; // Jadikan 0-11
+                                    const rowYear = parseInt(dateParts[2]);
+                                    
+                                    if(rowMonth === selectedMonth && rowYear === selectedYear) {
+                                        // Cek jadwal khusus guru
+                                        if (matchedUser.class === "GURU") {
+                                            const teacherInfo = teacherSchedules.find(t => t.name.toLowerCase() === matchedUser.name.toLowerCase());
+                                            if (teacherInfo) {
+                                                const recordDate = new Date(rowYear, rowMonth, rowDay);
+                                                const recordDayName = jsDayMap[recordDate.getDay()];
+                                                const hariWajib = teacherInfo.hari.toLowerCase().split(',').map(h => h.trim());
+                                                
+                                                // Jika hari presensi BUKAN bagian dari hari wajib, JANGAN dihitung
+                                                if (!hariWajib.includes(recordDayName) && hariWajib[0] !== '-') {
+                                                    isCounted = false;
+                                                }
+                                            }
+                                        }
+                                        
+                                        if (isCounted) {
+                                            let normalizedStatus = status.toUpperCase().trim();
+                                            if (normalizedStatus === 'IZIN DINAS') normalizedStatus = 'HADIR';
+                                            if (normalizedStatus === 'IZIN PRIBADI') normalizedStatus = 'ALFA';
+                                            
+                                            if (aggregatedMonthlyData[matchedUser.name][normalizedStatus] !== undefined) {
+                                                aggregatedMonthlyData[matchedUser.name][normalizedStatus]++;
+                                            } else {
+                                                aggregatedMonthlyData[matchedUser.name]['ALFA']++;
+                                            }
+                                            aggregatedMonthlyData[matchedUser.name].lateMinutes += late;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    });
+                    
+                    kalkulasiAlfaOtomatis(selectedMonth, selectedYear);
+                    renderMonthlyTable();
+                    alert(`Berhasil menarik rekap data presensi dari Google Sheets.`);
+                } else {
+                    alert("Gagal menarik data. Pastikan Google Script Anda merespon dengan data JSON.");
+                }
+            } catch (error) {
+                console.error("Error Fetching Data:", error);
+                alert("Gagal terhubung ke Google Sheets. Pastikan koneksi internet stabil atau cek Apps Script.");
+            } finally {
+                btn.innerHTML = originalText;
+            }
+        }
+
+        // --- ID CARD HELPERS ---
+        function renderStudentList(data) {
+            document.getElementById('student-list').innerHTML = data.map(s => `
+                <div class="bg-white p-5 rounded-[2rem] shadow-sm flex items-center gap-4 border border-slate-100 animate-fade-in">
+                    <div class="w-12 h-12 ${s.type === 'GURU' ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'} rounded-2xl flex items-center justify-center font-black text-[10px]">${s.type === 'GURU' ? 'GR' : 'ST'}</div>
+                    <div class="flex-1 text-left"><p class="font-bold text-slate-800 text-xs">${s.name}</p><p class="text-[9px] text-slate-400 font-black uppercase">${s.class}</p></div>
+                    <button onclick="openQrModal('${s.id}')" class="w-10 h-10 bg-slate-50 text-slate-400 rounded-full flex items-center justify-center"><i class="fas fa-qrcode"></i></button>
+                </div>
+            `).join('');
+        }
+        function filterClass(cls) {
+            document.querySelectorAll('.class-btn').forEach(b => { b.classList.remove('bg-emerald-600', 'text-white'); b.classList.add('bg-slate-100', 'text-slate-500'); });
+            event.target.classList.add('bg-emerald-600', 'text-white');
+            renderStudentList(cls === 'all' ? allUsers : allUsers.filter(s => s.class === cls));
+        }
+        function searchStudent() {
+            const q = document.getElementById('search-siswa').value.toLowerCase();
+            renderStudentList(allUsers.filter(s => s.name.toLowerCase().includes(q)));
+        }
+        function openQrModal(id) {
+            const user = allUsers.find(u => u.id === id);
+            document.getElementById('qr-modal-name').innerText = user.name;
+            document.getElementById('qr-modal-class').innerText = user.class;
+            const container = document.getElementById('qrcode-container');
+            container.innerHTML = "";
+            new QRCode(container, { text: user.id, width: 180, height: 180, colorDark: "#065f46" });
+            document.getElementById('modal-qr').classList.replace('hidden', 'flex');
+        }
+        function downloadJPG(elId, name) { html2canvas(document.getElementById(elId)).then(canvas => { const link = document.createElement('a'); link.download = `${name}.jpg`; link.href = canvas.toDataURL(); link.click(); }); }
+        function closeQrModal() { document.getElementById('modal-qr').classList.replace('flex', 'hidden'); }
+
+        async function downloadAllCards() {
+            const activeBtn = document.querySelector('.class-btn.bg-emerald-600');
+            const cls = activeBtn ? activeBtn.innerText.trim() : 'Semua';
+            let targetUsers = cls === 'Semua' ? allUsers : allUsers.filter(u => u.class === cls);
+            
+            if (targetUsers.length === 0) {
+                alert("Tidak ada data untuk diunduh.");
+                return;
+            }
+
+            const btn = document.querySelector('button[onclick="downloadAllCards()"]');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>MEMPROSES...';
+            btn.disabled = true;
+
+            try {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF('p', 'mm', 'a4');
+                let x = 15;
+                let y = 15;
+                const cardWidth = 85;
+                const cardHeight = 55;
+                const xSpacing = 95;
+                const ySpacing = 65;
+                
+                // Temp container for QR generation
+                const tempDiv = document.createElement('div');
+                document.body.appendChild(tempDiv);
+
+                for (let i = 0; i < targetUsers.length; i++) {
+                    const user = targetUsers[i];
+                    
+                    // Draw Card Border
+                    doc.setDrawColor(6, 95, 70); // emerald-800
+                    doc.setLineWidth(0.5);
+                    doc.rect(x, y, cardWidth, cardHeight);
+                    
+                    // Header
+                    doc.setFillColor(6, 95, 70);
+                    doc.rect(x, y, cardWidth, 15, 'F');
+                    doc.setTextColor(255, 255, 255);
+                    doc.setFontSize(10);
+                    doc.setFont("helvetica", "bold");
+                    doc.text("KARTU PRESENSI", x + cardWidth/2, y + 10, { align: 'center' });
+
+                    // User Info
+                    doc.setTextColor(15, 23, 42); // slate-900
+                    doc.setFontSize(9);
+                    let splitName = doc.splitTextToSize(user.name, cardWidth - 35);
+                    doc.text(splitName, x + 30, y + 25);
+                    
+                    doc.setTextColor(5, 150, 105); // emerald-600
+                    doc.setFontSize(8);
+                    doc.text(user.class, x + 30, y + 35 + ((splitName.length - 1) * 4));
+
+                    // Generate QR
+                    tempDiv.innerHTML = '';
+                    new QRCode(tempDiv, {
+                        text: user.id,
+                        width: 64,
+                        height: 64,
+                        colorDark : "#065f46",
+                        colorLight : "#ffffff",
+                        correctLevel : QRCode.CorrectLevel.L
+                    });
+                    
+                    // Wait briefly for QR Canvas to render
+                    await new Promise(resolve => setTimeout(resolve, 50)); 
+                    const canvas = tempDiv.querySelector('canvas');
+                    if(canvas) {
+                        const imgData = canvas.toDataURL('image/png');
+                        doc.addImage(imgData, 'PNG', x + 5, y + 20, 22, 22);
+                    }
+
+                    // Move to next position
+                    if (i % 2 === 0) {
+                        x += xSpacing; // move right
+                    } else {
+                        x = 15; // reset x
+                        y += ySpacing; // move down
+                    }
+
+                    // Add new page if max cards per page is reached
+                    if (y + cardHeight > 280 && i < targetUsers.length - 1) {
+                        doc.addPage();
+                        x = 15;
+                        y = 15;
+                    }
+                }
+                
+                document.body.removeChild(tempDiv);
+                doc.save(`ID_Cards_${cls.replace(/\s+/g, '_')}.pdf`);
+                
+            } catch (error) {
+                console.error(error);
+                alert("Gagal mengunduh kartu. Silakan coba lagi.");
+            } finally {
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+            }
+        }
+
+        function showSuccessModal(user, time, lateMinutes = 0, customText = "BERHASIL PRESENSI") { 
+            document.getElementById('modal-name').innerText = user.name; 
+            document.getElementById('modal-time').innerText = time; 
+            document.getElementById('modal-status-text').innerText = customText;
+            
+            const lateEl = document.getElementById('modal-late-text');
+            if (lateMinutes > 0) {
+                lateEl.innerText = `Terlambat ${lateMinutes} Menit`;
+                lateEl.classList.remove('hidden');
+            } else {
+                lateEl.classList.add('hidden');
+            }
+            
+            document.getElementById('modal-success').classList.replace('hidden', 'flex'); 
+        }
+        function closeModal() { document.getElementById('modal-success').classList.replace('flex', 'hidden'); }
+    </script>
+</body>
+</html>
